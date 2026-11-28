@@ -293,6 +293,45 @@ class ImageHelperTest extends TimberAttachmentTestCase
         $this->assertEquals($upload_dir['url'], $base_url);
     }
 
+    public function testSideloadImageCacheUsesUploadsUrl()
+    {
+        $source = 'https://example.com/' . \wp_generate_uuid4() . '.jpg';
+        $filename = \md5($source) . '.jpg';
+        $path = \wp_get_upload_dir()['basedir'] . '/external/' . $filename;
+
+        $this->add_filter_temporarily('home_url', static fn ($url) => 'https://example.org/en' . \wp_parse_url($url, PHP_URL_PATH));
+        $this->add_filter_temporarily('upload_dir', static function ($uploads) {
+            $uploads['baseurl'] = 'https://media.example.org/uploads';
+            $uploads['url'] = $uploads['baseurl'] . $uploads['subdir'];
+            return $uploads;
+        });
+        $downloads = 0;
+        $fixture = $this->getFixtureAsset('arch.jpg');
+        $this->add_filter_temporarily('pre_http_request', static function ($response, $args, $url) use ($source, $fixture, &$downloads) {
+            if ($url !== $source) {
+                return $response;
+            }
+
+            $downloads++;
+            \copy($fixture, $args['filename']);
+            return [
+                'headers' => [],
+                'response' => [
+                    'code' => 200,
+                ],
+            ];
+        }, 10, 3);
+
+        try {
+            $downloaded_url = ImageHelper::sideload_image($source);
+            $this->assertSame('https://media.example.org/uploads/external/' . $filename, $downloaded_url);
+            $this->assertSame($downloaded_url, ImageHelper::sideload_image($source));
+            $this->assertSame(1, $downloads);
+        } finally {
+            \wp_delete_file($path);
+        }
+    }
+
     public function testDeleteSideloadedFile()
     {
         $filename = 'acGwPDj4_400x400';
