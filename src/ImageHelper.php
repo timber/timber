@@ -445,7 +445,9 @@ class ImageHelper
 
         $loc = self::get_sideloaded_file_loc($file);
         if (\file_exists($loc)) {
-            $url = URLHelper::file_system_to_url($loc);
+            // Use the same upload directory URL as wp_upload_bits() does on a fresh download.
+            $upload = \wp_get_upload_dir();
+            $url = \trailingslashit($upload['url']) . \wp_basename($loc);
 
             \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
 
