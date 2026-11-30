@@ -46,7 +46,7 @@ jobs:
         with:
           persist-credentials: false
       - id: versions
-        uses: WyriHaximus/github-action-composer-php-versions-in-range@b1da538007a030a09a7d257bd3881829a3544882 # v2.1.0
+        uses: WyriHaximus/github-action-composer-php-versions-in-range@2c7b893179642a867c8d5b0e1b1e6e2b4c371c49 # v2.2.0
         with:
           upcomingReleases: true
 
