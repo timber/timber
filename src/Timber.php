@@ -587,7 +587,7 @@ class Timber
             $query_args = [$search_value];
             if (\is_array($args['post_type'])) {
                 $post_type = \esc_sql($args['post_type']);
-                $post_type_in_string = "'" . \implode("','", $args['post_type']) . "'";
+                $post_type_in_string = "'" . \implode("','", $post_type) . "'";
 
                 $sql .= " AND post_type IN ($post_type_in_string)";
             } elseif ('any' !== $args['post_type']) {

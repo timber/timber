@@ -178,6 +178,19 @@ class TimberMainClassTest extends TimberIntegrationTestCase
         $this->assertSame(null, $post);
     }
 
+    public function testGetPostByTitleEscapesPostTypesArray()
+    {
+        static::factory()->post->create([
+            'post_title' => 'Kill Bill',
+        ]);
+
+        $post = Timber::get_post_by('title', 'Pulp Fiction', [
+            'post_type' => ["page') OR ('1'='1"],
+        ]);
+
+        $this->assertSame(null, $post);
+    }
+
     public function testGetPostFromPostObject()
     {
         $pid = static::factory()->post->create();
