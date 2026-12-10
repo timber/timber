@@ -1171,4 +1171,66 @@ class ImageTest extends TimberAttachmentTestCase
         $this->assertSame(23, $image->width());
         $this->assertSame(20, $image->height());
     }
+
+    public function testForceSameFormatConversionKeepsSourceFile()
+    {
+        $webp = $this->copyImageToUploads('mountains.webp');
+        $webp_url = URLHelper::file_system_to_url($webp);
+        $webp_size = \filesize($webp);
+
+        ImageHelper::img_to_webp($webp_url, 80, true);
+        $this->assertFileExists($webp);
+        $this->assertSame($webp_size, \filesize($webp));
+
+        $jpg = $this->copyImageToUploads('arch.jpg');
+        $jpg_url = URLHelper::file_system_to_url($jpg);
+        $jpg_size = \filesize($jpg);
+
+        ImageHelper::img_to_jpg($jpg_url, '#FFFFFF', true);
+        $this->assertFileExists($jpg);
+        $this->assertSame($jpg_size, \filesize($jpg));
+    }
+
+    public function testDeleteGeneratedFilesUsesExactAnchoredPatterns()
+    {
+        $upload_dir = \wp_upload_dir();
+        $dir = $upload_dir['path'] . '/timber-cleanup-' . \uniqid();
+        \wp_mkdir_p($dir);
+
+        $should_delete = [
+            'photo-100x100-c-default.jpg',
+            'photo-lbox-100x100-fff.jpg',
+            'photo-tojpg.jpg',
+            'photo-tojpg-100x100-c-default.jpg',
+        ];
+        $should_keep = [
+            'photo.jpg',
+            'photo-100x100-c-default.jpg.bak',
+            'photo-100x100-c-defaultXjpg',
+            'photo-lbox-100x100-fff.jpg.keep',
+            'photo-lbox-100x100-fffXjpg',
+            'photo-tojpg.png',
+            'photo-tojpg-2.png',
+        ];
+
+        try {
+            foreach ([...$should_delete, ...$should_keep] as $file) {
+                \file_put_contents($dir . '/' . $file, 'x');
+            }
+
+            ImageHelper::delete_generated_files($dir . '/photo.jpg');
+
+            foreach ($should_delete as $file) {
+                $this->assertFileDoesNotExist($dir . '/' . $file);
+            }
+            foreach ($should_keep as $file) {
+                $this->assertFileExists($dir . '/' . $file);
+            }
+        } finally {
+            foreach ([...$should_delete, ...$should_keep] as $file) {
+                @\unlink($dir . '/' . $file);
+            }
+            @\rmdir($dir);
+        }
+    }
 }
