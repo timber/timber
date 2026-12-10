@@ -364,10 +364,10 @@ class ImageHelper
         $dir = $info['dirname'];
         $ext = $info['extension'];
         $filename = $info['filename'];
-        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-[a-z]*\.');
+        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-[a-z-]*\.');
         self::process_delete_generated_files($filename, $ext, $dir, '-lbox-[0-9999999]*', '-lbox-[0-9]*x[0-9]*-[a-zA-Z0-9]*\.');
         self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg.*', '-tojpg\.');
-        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*', '-tojpg-[0-9]*x[0-9]*-c-[a-z]*\.');
+        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*', '-tojpg-[0-9]*x[0-9]*-c-[a-z-]*\.');
     }
 
     /**
@@ -392,13 +392,11 @@ class ImageHelper
         if ($files === false || empty($files)) {
             return;
         }
+        $pattern = $match_pattern
+            ? '/^' . \preg_quote($dir, '/') . '\/' . \preg_quote($filename, '/') . $match_pattern . \preg_quote($ext, '/') . '\z/'
+            : null;
         foreach ($files as $found_file) {
-            if (!$match_pattern) {
-                \unlink($found_file);
-                continue;
-            }
-            $pattern = '/^' . \preg_quote($dir, '/') . '\/' . \preg_quote($filename, '/') . $match_pattern . \preg_quote($ext, '/') . '$/';
-            if (\preg_match($pattern, $found_file)) {
+            if ($pattern === null || \preg_match($pattern, $found_file)) {
                 \unlink($found_file);
             }
         }
@@ -1007,16 +1005,11 @@ class ImageHelper
 
         // if already exists...
         if (\file_exists($destination_path)) {
-            $real_source = \realpath($source_path);
-            $real_destination = \realpath($destination_path);
-            // Never unlink the source image when an operation resolves back to itself (for example towebp on a .webp with $force = true).
-            if (
-                $source_path === $destination_path
-                || ($real_source !== false && $real_source === $real_destination)
-            ) {
-                return $new_url;
-            }
             if ($force || \filemtime($source_path) > \filemtime($destination_path)) {
+                // Never unlink the source image when an operation resolves back to itself (for example towebp on a .webp with $force = true).
+                if (self::is_same_file($source_path, $destination_path)) {
+                    return $new_url;
+                }
                 // Force operation - warning: will regenerate the image on every pageload, use for testing purposes only!
                 \unlink($destination_path);
             } else {
@@ -1045,6 +1038,35 @@ class ImageHelper
         }
         // in case of error, we return source file itself
         return $src;
+    }
+
+    /**
+     * Checks whether two existing paths point to the same underlying file, including across casing differences.
+     */
+    private static function is_same_file(string $source_path, string $destination_path): bool
+    {
+        if ($source_path === $destination_path) {
+            return true;
+        }
+        $source_stat = @\stat($source_path);
+        $destination_stat = @\stat($destination_path);
+        if (
+            $source_stat !== false
+            && $destination_stat !== false
+            && $source_stat['ino'] !== 0
+            && $source_stat['ino'] === $destination_stat['ino']
+            && $source_stat['dev'] === $destination_stat['dev']
+        ) {
+            return true;
+        }
+        $real_source = \realpath($source_path);
+        $real_destination = \realpath($destination_path);
+        if ($real_source === false || $real_destination === false) {
+            return false;
+        }
+        return \PHP_OS_FAMILY === 'Windows'
+            ? \strcasecmp($real_source, $real_destination) === 0
+            : $real_source === $real_destination;
     }
 
     //-- the below methods are just used for
