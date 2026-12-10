@@ -324,10 +324,10 @@ class ImageHelper
         $dir = $info['dirname'];
         $ext = $info['extension'];
         $filename = $info['filename'];
-        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-[a-z-]*\.');
+        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-(?:[a-z]*|top-center|bottom-center)\.');
         self::process_delete_generated_files($filename, $ext, $dir, '-lbox-[0-9999999]*', '-lbox-[0-9]*x[0-9]*-[a-zA-Z0-9]*\.');
         self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg.*', '-tojpg\.');
-        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*', '-tojpg-[0-9]*x[0-9]*-c-[a-z-]*\.');
+        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*', '-tojpg-[0-9]*x[0-9]*-c-(?:[a-z]*|top-center|bottom-center)\.');
     }
 
     /**
@@ -927,10 +927,10 @@ class ImageHelper
             $source_stat !== false
             && $destination_stat !== false
             && $source_stat['ino'] !== 0
-            && $source_stat['ino'] === $destination_stat['ino']
-            && $source_stat['dev'] === $destination_stat['dev']
+            && $destination_stat['ino'] !== 0
         ) {
-            return true;
+            return $source_stat['ino'] === $destination_stat['ino']
+                && $source_stat['dev'] === $destination_stat['dev'];
         }
         $real_source = \realpath($source_path);
         $real_destination = \realpath($destination_path);

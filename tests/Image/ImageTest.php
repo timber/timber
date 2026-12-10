@@ -1207,13 +1207,16 @@ class ImageTest extends TimberAttachmentTestCase
         $should_keep = [
             'photo.jpg',
             'photo-100x100-c-default.jpg.bak',
-            "photo-100x100-c-default.jpg\n",
+            'photo-100x100-c-default-backup.jpg',
             'photo-100x100-c-defaultXjpg',
             'photo-lbox-100x100-fff.jpg.keep',
             'photo-lbox-100x100-fffXjpg',
             'photo-tojpg.png',
             'photo-tojpg-2.png',
         ];
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            $should_keep[] = "photo-100x100-c-default.jpg\n";
+        }
 
         try {
             foreach ([...$should_delete, ...$should_keep] as $file) {
