@@ -364,10 +364,10 @@ class ImageHelper
         $dir = $info['dirname'];
         $ext = $info['extension'];
         $filename = $info['filename'];
-        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-[a-z]*.');
-        self::process_delete_generated_files($filename, $ext, $dir, '-lbox-[0-9999999]*', '-lbox-[0-9]*x[0-9]*-[a-zA-Z0-9]*.');
-        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg.*');
-        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*');
+        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-[a-z]*\.');
+        self::process_delete_generated_files($filename, $ext, $dir, '-lbox-[0-9999999]*', '-lbox-[0-9]*x[0-9]*-[a-zA-Z0-9]*\.');
+        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg.*', '-tojpg\.');
+        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*', '-tojpg-[0-9]*x[0-9]*-c-[a-z]*\.');
     }
 
     /**
@@ -393,9 +393,12 @@ class ImageHelper
             return;
         }
         foreach ($files as $found_file) {
-            $pattern = '/' . \preg_quote($dir, '/') . '\/' . \preg_quote($filename, '/') . $match_pattern . \preg_quote($ext, '/') . '/';
-            $match = \preg_match($pattern, $found_file);
-            if (!$match_pattern || $match) {
+            if (!$match_pattern) {
+                \unlink($found_file);
+                continue;
+            }
+            $pattern = '/^' . \preg_quote($dir, '/') . '\/' . \preg_quote($filename, '/') . $match_pattern . \preg_quote($ext, '/') . '$/';
+            if (\preg_match($pattern, $found_file)) {
                 \unlink($found_file);
             }
         }
@@ -1004,6 +1007,15 @@ class ImageHelper
 
         // if already exists...
         if (\file_exists($destination_path)) {
+            $real_source = \realpath($source_path);
+            $real_destination = \realpath($destination_path);
+            // Never unlink the source image when an operation resolves back to itself (for example towebp on a .webp with $force = true).
+            if (
+                $source_path === $destination_path
+                || ($real_source !== false && $real_source === $real_destination)
+            ) {
+                return $new_url;
+            }
             if ($force || \filemtime($source_path) > \filemtime($destination_path)) {
                 // Force operation - warning: will regenerate the image on every pageload, use for testing purposes only!
                 \unlink($destination_path);
