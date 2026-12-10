@@ -1202,10 +1202,12 @@ class ImageTest extends TimberAttachmentTestCase
             'photo-lbox-100x100-fff.jpg',
             'photo-tojpg.jpg',
             'photo-tojpg-100x100-c-default.jpg',
+            'photo-tojpg-100x100-c-top-center.jpg',
         ];
         $should_keep = [
             'photo.jpg',
             'photo-100x100-c-default.jpg.bak',
+            "photo-100x100-c-default.jpg\n",
             'photo-100x100-c-defaultXjpg',
             'photo-lbox-100x100-fff.jpg.keep',
             'photo-lbox-100x100-fffXjpg',
