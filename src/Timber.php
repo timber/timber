@@ -1670,7 +1670,7 @@ class Timber
     {
         Helper::deprecated(
             'fetch',
-            'Timber::compile() (see https://timber.github.io/docs/v2/reference/timber/#compile for more information)',
+            'Timber::compile() (see https://timber.github.io/docs/v2/reference/timber-timber/#compile for more information)',
             '2.0.0'
         );
         $output = self::compile($filenames, $data, $expires, $cache_mode, true);
