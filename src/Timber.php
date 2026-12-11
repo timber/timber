@@ -519,8 +519,8 @@ class Timber
     /**
      * Gets a post by title or slug.
      *
-     * Both lookups use `WP_Query`, so its filters, like `pre_get_posts`, apply. A title lookup only
-     * finds posts that the current user can see, unless you pass the `post_status` argument.
+     * Both lookups use `WP_Query`, so they only find posts that the current user can see, unless you
+     * pass the `post_status` argument, and its filters, like `pre_get_posts`, apply.
      *
      * @api
      * @since 2.0.0
@@ -563,11 +563,19 @@ class Timber
 
         // WP_Query ignores an empty slug or title, and would return any post.
         if ('slug' === $type && '' !== \sanitize_title_for_query($search_value)) {
-            $field = 'name';
+            /*
+             * Unlike `name`, `post_name__in` doesn't make the query singular. WP_Query doesn't check
+             * the status of posts in singular queries that only return IDs.
+             */
+            $search = [
+                'name' => '',
+                'post_name__in' => [$search_value],
+            ];
         } elseif ('title' === $type && '' !== $search_value) {
-            $field = 'title';
             // WP_Query removes slashes from the title.
-            $search_value = \wp_slash($search_value);
+            $search = [
+                'title' => \wp_slash($search_value),
+            ];
         } else {
             return null;
         }
@@ -594,7 +602,7 @@ class Timber
                 'no_found_rows' => true,
             ]),
             // Arguments that must not be changed.
-            $field => $search_value,
+            ...$search,
             'fields' => 'ids',
         ]);
 
