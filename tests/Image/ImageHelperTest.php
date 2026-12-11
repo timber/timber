@@ -5,6 +5,7 @@ namespace Timber\Tests\Image;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use Timber\ImageHelper;
 use Timber\Tests\TimberAttachmentTestCase;
 use Timber\Timber;
@@ -445,6 +446,33 @@ class ImageHelperTest extends TimberAttachmentTestCase
         $this->delete_sideloaded_file($url);
 
         $this->assertSame('', ImageHelper::resize($url, 100, 100));
+    }
+
+    public function testSideloadImageCleansUpWhenStoringFails()
+    {
+        $url = 'https://example.com/exception.jpg';
+        $this->fake_external_files();
+        $this->delete_sideloaded_file($url);
+
+        $tmp = null;
+        $this->add_filter_temporarily('pre_http_request', function ($response, $args) use (&$tmp) {
+            $tmp = $args['filename'];
+            return $response;
+        }, 20, 2);
+        $this->add_filter_temporarily('wp_upload_bits', function () {
+            throw new RuntimeException('Storing failed');
+        });
+
+        try {
+            ImageHelper::sideload_image($url);
+            $this->fail('The exception was not thrown.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Storing failed', $e->getMessage());
+        }
+
+        $this->assertFalse(\has_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']));
+        $this->assertIsString($tmp);
+        $this->assertFileDoesNotExist($tmp);
     }
 
     #[DoesNotPerformAssertions]

@@ -483,6 +483,23 @@ class ImageHelper
          */
         \add_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
 
+        try {
+            return self::store_sideloaded_image((string) $file);
+        } finally {
+            \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
+        }
+    }
+
+    /**
+     * Downloads an external image and stores it, while the upload folder is changed.
+     *
+     * @see ImageHelper::sideload_image()
+     *
+     * @param string $file The URL to the original file.
+     * @return string The URL to the downloaded file, or an empty string.
+     */
+    private static function store_sideloaded_image(string $file): string
+    {
         $loc = self::get_sideloaded_file_loc($file);
         $locinfo = PathHelper::pathinfo($loc);
 
@@ -491,20 +508,16 @@ class ImageHelper
          * types that older versions stored, and avoids downloading a file that will be rejected.
          */
         if (!self::has_sideloadable_extension($locinfo['extension'] ?? '')) {
-            \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
-
             return '';
         }
 
         if (\file_exists($loc)) {
             // Use the same upload directory URL as wp_upload_bits() does on a fresh download.
             $upload = \wp_get_upload_dir();
-            $url = \trailingslashit($upload['url']) . \wp_basename($loc);
 
-            \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
-
-            return $url;
+            return \trailingslashit($upload['url']) . \wp_basename($loc);
         }
+
         // Download file to temp location
         if (!\function_exists('download_url')) {
             require_once ABSPATH . '/wp-admin/includes/file.php';
@@ -513,22 +526,19 @@ class ImageHelper
 
         // If error storing temporarily, return empty string
         if (\is_wp_error($tmp)) {
-            \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
-
             return '';
         }
 
-        $upload = [];
+        try {
+            // Only store images, whatever file types the current user is allowed to upload.
+            if (!self::is_sideloadable_image($tmp)) {
+                return '';
+            }
 
-        // Only store images, whatever file types the current user is allowed to upload.
-        if (self::is_sideloadable_image($tmp)) {
             $upload = \wp_upload_bits($locinfo['basename'], null, \file_get_contents($tmp));
+        } finally {
+            @\unlink($tmp);
         }
-
-        // delete tmp file
-        @\unlink($tmp);
-
-        \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
 
         if (!empty($upload['error']) || empty($upload['url'])) {
             return '';
