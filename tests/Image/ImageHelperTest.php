@@ -308,6 +308,94 @@ class ImageHelperTest extends TimberAttachmentTestCase
         $this->assertFalse($matches);
     }
 
+    #[DataProvider('nonImageExternalFileData')]
+    public function testSideloadImageRejectsNonImageFiles($url, $content)
+    {
+        // Administrators may upload HTML and JavaScript files on a single site.
+        \wp_set_current_user(static::factory()->user->create([
+            'role' => 'administrator',
+        ]));
+        $this->fake_external_file($content);
+        $loc = $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertFileDoesNotExist($loc);
+    }
+
+    public static function nonImageExternalFileData()
+    {
+        return [
+            'html' => ['https://example.com/payload.html', '<!doctype html><script>alert(1)</script>'],
+            'javascript' => ['https://example.com/payload.js', 'alert(1);'],
+            'svg' => ['https://example.com/payload.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+            'text' => ['https://example.com/payload.txt', 'hello'],
+            'html with an image extension' => ['https://example.com/payload.jpg', '<!doctype html><script>alert(1)</script>'],
+            'html without an extension' => ['https://example.com/payload', '<!doctype html><script>alert(1)</script>'],
+        ];
+    }
+
+    public function testSideloadImageKeepsImageWithOtherImageExtension()
+    {
+        $url = 'https://example.com/mountains.jpg';
+        $this->fake_external_file(\file_get_contents(__DIR__ . '/../Fixtures/assets/mountains.webp'));
+        $loc = $this->delete_sideloaded_file($url);
+
+        $sideloaded = ImageHelper::sideload_image($url);
+
+        $this->assertSame(\basename($loc), \basename($sideloaded));
+        $this->assertFileExists($loc);
+
+        $this->delete_sideloaded_file($url);
+    }
+
+    public function testResizeExternalNonImageFile()
+    {
+        $url = 'https://example.com/payload.html';
+        $this->fake_external_file('<!doctype html><script>alert(1)</script>');
+        $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::resize($url, 100, 100));
+    }
+
+    /**
+     * Makes every HTTP request download a file with the given content.
+     */
+    private function fake_external_file(string $content): void
+    {
+        $this->add_filter_temporarily('pre_http_request', function ($response, $args) use ($content) {
+            if (!empty($args['filename'])) {
+                \file_put_contents($args['filename'], $content);
+            }
+
+            return [
+                'headers' => [],
+                'body' => '',
+                'response' => [
+                    'code' => 200,
+                    'message' => 'OK',
+                ],
+                'cookies' => [],
+                'filename' => $args['filename'] ?? null,
+            ];
+        }, 10, 2);
+    }
+
+    /**
+     * Deletes a sideloaded file left by an earlier run and returns its location.
+     */
+    private function delete_sideloaded_file(string $url): string
+    {
+        \add_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
+        $loc = ImageHelper::get_sideloaded_file_loc($url);
+        \remove_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
+
+        if (\file_exists($loc)) {
+            \unlink($loc);
+        }
+
+        return $loc;
+    }
+
     #[DoesNotPerformAssertions]
     public function testDeleteFalseFile()
     {

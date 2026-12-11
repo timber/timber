@@ -456,25 +456,60 @@ class ImageHelper
             require_once ABSPATH . '/wp-admin/includes/file.php';
         }
         $tmp = \download_url($file);
-        \preg_match('/[^\?]+\.(jpe?g|jpe|gif|png)\b/i', $file, $matches);
 
-        $file_array = [];
-        $file_array['tmp_name'] = $tmp;
         // If error storing temporarily, return empty string
         if (\is_wp_error($tmp)) {
             \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
 
             return '';
         }
-        // do the validation and storage stuff
+
         $locinfo = PathHelper::pathinfo($loc);
-        $file = \wp_upload_bits($locinfo['basename'], null, \file_get_contents($file_array['tmp_name']));
+        $upload = [];
+
+        // Only store images, whatever file types the current user is allowed to upload.
+        if (self::is_sideloadable_image($tmp, $locinfo['basename'])) {
+            $upload = \wp_upload_bits($locinfo['basename'], null, \file_get_contents($tmp));
+        }
+
         // delete tmp file
-        @\unlink($file_array['tmp_name']);
+        @\unlink($tmp);
 
         \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
 
-        return $file['url'];
+        if (!empty($upload['error']) || empty($upload['url'])) {
+            return '';
+        }
+
+        return $upload['url'];
+    }
+
+    /**
+     * Checks whether a downloaded file can be stored as a sideloaded image.
+     *
+     * The file name needs an image extension and the file needs to contain an image. SVG files
+     * are not accepted, because they can contain scripts.
+     *
+     * @internal
+     *
+     * @param string $file     Path to the downloaded file.
+     * @param string $filename File name the sideloaded file will be stored with.
+     * @return bool
+     */
+    private static function is_sideloadable_image(string $file, string $filename): bool
+    {
+        $image_mimes = \array_filter(
+            \wp_get_mime_types(),
+            static fn ($mime) => \str_starts_with($mime, 'image/') && 'image/svg+xml' !== $mime
+        );
+
+        $filetype = \wp_check_filetype($filename, $image_mimes);
+
+        if (empty($filetype['ext'])) {
+            return false;
+        }
+
+        return false !== \wp_get_image_mime($file);
     }
 
     /**
