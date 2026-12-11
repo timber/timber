@@ -1,11 +1,10 @@
 name: API Surface Comment
 
-# Runs in workflow_run context (base-repo permissions, trusted action code) so
-# the API surface comment can be posted even on fork PRs. The PR head is only
-# parsed via static reflection, never executed: the action code is loaded from
-# a pinned SHA (never from the PR), the PR number is re-resolved via the GitHub
-# API rather than trusted from artifacts, and permissions are limited to
-# posting the PR comment.
+# Runs in workflow_run context (base-repo permissions) so the API surface
+# comment can be posted even on fork PRs. Nothing from the PR is checked out or
+# executed here: the post-comment action only downloads the analysis artifact
+# from the triggering run, treats it as untrusted text, re-resolves the PR via
+# the GitHub API and checks the artifact matches it.
 
 on: # zizmor: ignore[dangerous-triggers]
   workflow_run:
@@ -29,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: read
+      actions: read # required to download the artifact from the analysis run
       pull-requests: write # required to create the comment on the pull request
     steps:
-      - uses: composer/api-surface-check@09e3754365a4626daac35eef61d474a389961084 # 2.0.0
+      - uses: composer/api-surface-check/post-comment@09e3754365a4626daac35eef61d474a389961084 # 2.0.0
