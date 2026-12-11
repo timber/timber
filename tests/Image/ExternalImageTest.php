@@ -63,23 +63,6 @@ class ExternalImageTest extends TimberAttachmentTestCase
         $this->assertSame($image, '');
     }
 
-    public function delete_existing_sideloaded_image($file)
-    {
-        // @see \Timber\ImageHelper::sideload_image()
-        // Array callable (not first-class callable syntax): remove_filter() only
-        // matches the exact hook identity, and each `ClassName::method(...)` call
-        // creates a distinct Closure that would never match on removal.
-        \add_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
-
-        $file_loc = ImageHelper::get_sideloaded_file_loc($file);
-
-        if (\file_exists($file_loc)) {
-            \unlink($file_loc);
-        }
-
-        \remove_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
-    }
-
     public function testExternalImageWithInvalidUrl()
     {
         $image = Timber::get_external_image(78);
@@ -168,6 +151,8 @@ class ExternalImageTest extends TimberAttachmentTestCase
 
     public function testExternalImageWithExternalUrl()
     {
+        $this->fake_external_files();
+
         $filename = 'acGwPDj4_400x400';
         $image = Timber::get_external_image(
             'https://pbs.twimg.com/profile_images/768086933310476288/' . $filename . '.jpg'
@@ -181,10 +166,10 @@ class ExternalImageTest extends TimberAttachmentTestCase
 
     public function testExternalImageWithExternalUrlAndNoImageExtension()
     {
-        // Without a format, placehold.co serves an SVG, which is not sideloaded.
+        $this->fake_external_files();
+
         $file = 'https://placehold.co/600x400/png';
-        $filename = \basename(ImageHelper::get_sideloaded_file_loc($file));
-        $this->delete_existing_sideloaded_image($file);
+        $filename = \basename($this->delete_sideloaded_file($file));
 
         $image = Timber::get_external_image($file);
 
