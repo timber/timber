@@ -130,10 +130,11 @@ class TimberMainClassTest extends TimberIntegrationTestCase
         ]);
         $post_title = 'A Special Post Title containing Special Characters like # or ! or Ä or ç';
 
+        // The oldest post, which must not be found when movies are not searched.
         $post_id_movie = static::factory()->post->create([
             'post_title' => $post_title,
             'post_type' => 'movie',
-            'post_date' => '2020-01-10 02:58:18',
+            'post_date' => '2019-12-28 02:58:18',
         ]);
 
         $post_id_book = static::factory()->post->create([
@@ -166,7 +167,7 @@ class TimberMainClassTest extends TimberIntegrationTestCase
 
         // Multiple post types should return the post with the oldest post date.
         $this->assertEquals($post_id_page, $post_multiple->ID);
-        $this->assertEquals($post_id_page, $post_multiple_any->ID);
+        $this->assertEquals($post_id_movie, $post_multiple_any->ID);
     }
 
     public function testGetPostByTitleForNonexistentPost()
