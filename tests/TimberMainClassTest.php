@@ -183,12 +183,23 @@ class TimberMainClassTest extends TimberIntegrationTestCase
         static::factory()->post->create([
             'post_title' => 'Kill Bill',
         ]);
+        $page_id = static::factory()->post->create([
+            'post_title' => 'Pulp Fiction',
+            'post_type' => 'page',
+        ]);
 
         $post = Timber::get_post_by('title', 'Pulp Fiction', [
             'post_type' => ["page') OR ('1'='1"],
         ]);
 
         $this->assertSame(null, $post);
+
+        // The query with the escaped value must still run and match real post types.
+        $post = Timber::get_post_by('title', 'Pulp Fiction', [
+            'post_type' => ['page', "page') OR ('1'='1"],
+        ]);
+
+        $this->assertSame($page_id, $post->ID);
     }
 
     public function testGetPostFromPostObject()
