@@ -294,6 +294,21 @@ class TimberMainClassTest extends TimberIntegrationTestCase
         $this->assertSame($private_id, Timber::get_post_by('title', 'Secret')->ID);
     }
 
+    public function testGetPostByFindsAttachments()
+    {
+        $attachment_id = \wp_insert_attachment([
+            'post_title' => 'Company logo',
+            'post_mime_type' => 'image/png',
+        ], 'logo.png');
+
+        $this->assertSame($attachment_id, Timber::get_post_by('title', 'Company logo', [
+            'post_type' => 'attachment',
+        ])->ID);
+        $this->assertSame($attachment_id, Timber::get_post_by('slug', 'company-logo', [
+            'post_type' => ['attachment'],
+        ])->ID);
+    }
+
     public function testGetPostByTitleForNonexistentPost()
     {
         static::factory()->post->create();

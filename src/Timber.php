@@ -520,7 +520,8 @@ class Timber
      * Gets a post by title or slug.
      *
      * Both lookups use `WP_Query`, so they only find posts that the current user can see, unless you
-     * pass the `post_status` argument, and its filters, like `pre_get_posts`, apply.
+     * pass the `post_status` argument, and its filters, like `pre_get_posts`, apply. Like with
+     * `get_posts()`, the default status for attachments is `inherit`.
      *
      * @api
      * @since 2.0.0
@@ -543,7 +544,8 @@ class Timber
      *     `post_status`, are passed to `WP_Query`.
      *
      *     @type string|array     $post_type   Optional. What WordPress post type to limit the
-     *                                         results to. Defaults to 'any'
+     *                                         results to. Defaults to 'any', which means the post
+     *                                         types that are not excluded from search.
      *     @type string           $order_by    Optional. The field to sort by, like `post_date`,
      *                                         `post_modified`, `post_title`, `menu_order` or
      *                                         `ID`. Defaults to 'post_date'
@@ -592,6 +594,11 @@ class Timber
             if ([] === $args['post_type']) {
                 return null;
             }
+        }
+
+        // Attachments have their own status, like with get_posts().
+        if (empty($args['post_status']) && ['attachment'] === (array) $args['post_type']) {
+            $args['post_status'] = 'inherit';
         }
 
         $query = new WP_Query([
