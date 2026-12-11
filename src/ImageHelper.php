@@ -422,6 +422,9 @@ class ImageHelper
     /**
      * Determines the filepath where a given external file will be stored.
      *
+     * The file name is sanitized with `sanitize_file_name()`, like WordPress does when it stores
+     * the file.
+     *
      * @param string  $file
      * @return string
      */
@@ -454,7 +457,12 @@ class ImageHelper
         if (isset($path_parts['extension'])) {
             $ext = \strtolower($path_parts['extension']);
         }
-        return $dir . '/' . $basename . '.' . $ext;
+
+        /*
+         * WordPress sanitizes the file name when it stores the file. The location needs the same
+         * name, or the stored file is never found and the image is downloaded again every time.
+         */
+        return $dir . '/' . \sanitize_file_name($basename . '.' . $ext);
     }
 
     /**
