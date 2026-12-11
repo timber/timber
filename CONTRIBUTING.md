@@ -341,7 +341,7 @@ Do this every December, once the new WordPress major release is out. The new PHP
 | Default PHP for other workflows | `PHP_VERSION` default in [.github/actions/setup/action.yml](.github/actions/setup/action.yml) |
 | Rector PHP level | `withPhpSets()` in [rector.php](rector.php), for example `php83: true` |
 | Hard-coded WordPress minimum in tests | [tests/AdminTest.php](tests/AdminTest.php) |
-| Supported versions in the docs | The examples in the "Supported versions" section of the [README](README.md#supported-versions) |
+| Supported versions in the docs | The "Supported versions" section of the [README](README.md#supported-versions) |
 
 ## Process
 
