@@ -21,7 +21,7 @@ jobs:
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         id: lychee
         with:
-          args: --verbose './docs/**/*.md' --max-concurrency 1 --max-retries 0 --accept 200,429 --cache
+          args: --config .github/lychee.toml --verbose './docs/**/*.md' --max-concurrency 1 --max-retries 0 --accept 200,429 --cache
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

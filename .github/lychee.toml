@@ -1,0 +1,10 @@
+# Root-relative links like /docs/v2/guides/class-maps/ are website URLs.
+# Resolve them against the repository root and look for Markdown files.
+root_dir = "."
+fallback_extensions = ["md"]
+
+exclude = [
+  # Sites that block bots (403 on automated requests).
+  '^https?://medium\.com/',
+  '^https?://codex\.wordpress\.org/',
+]
