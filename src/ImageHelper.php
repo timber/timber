@@ -225,6 +225,8 @@ class ImageHelper
      *                      (https://example.org/wp-content/uploads/2014/image.jpg) or
      *                      (/wp-content/uploads/2014/image.jpg).
      * @param string $bghex The hex color to use for transparent zones.
+     * @param bool   $force Optional. Whether to remove any already existing result file and
+     *                      force file generation. A JPG source is returned as is. Default `false`.
      * @return string The URL of the processed image.
      */
     public static function img_to_jpg($src, $bghex = '#FFFFFF', $force = false)
@@ -242,7 +244,8 @@ class ImageHelper
      * @param int    $quality Range from `0` (worst quality, smaller file) to `100` (best quality,
      *                        biggest file).
      * @param bool   $force   Optional. Whether to remove any already existing result file and
-     *                        force file generation. Default `false`.
+     *                        force file generation. A WEBP source is returned as is, so
+     *                        `$quality` doesn't apply to it. Default `false`.
      * @return string The URL of the processed image. If webp is not supported, a jpeg image will be
      *                        generated.
      */
@@ -915,6 +918,10 @@ class ImageHelper
 
     /**
      * Checks whether two existing paths point to the same underlying file, including across casing differences.
+     *
+     * @param string $source_path      Path of the source image.
+     * @param string $destination_path Path of the generated image.
+     * @return bool Whether both paths point to the same file.
      */
     private static function is_same_file(string $source_path, string $destination_path): bool
     {
