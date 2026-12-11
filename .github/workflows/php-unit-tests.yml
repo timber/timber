@@ -71,19 +71,19 @@ jobs:
         twig-yield: [false]
         include:
           # Oldest supported WP with lowest deps
-          - php: '8.2'
-            wp: '6.8'
+          - php: '8.3'
+            wp: '7.0'
             dependency-version: 'lowest'
             experimental: false
             coverage: false
-          # Coverage: PHP 8.2, WP latest, highest deps
-          - php: '8.2'
+          # Coverage: PHP 8.3, WP latest, highest deps
+          - php: '8.3'
             wp: 'latest'
             dependency-version: 'highest'
             experimental: false
             coverage: true
           # Twig's yield mode, the only rendering mode in Twig 4
-          - php: '8.2'
+          - php: '8.3'
             wp: 'latest'
             dependency-version: 'highest'
             experimental: false
