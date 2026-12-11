@@ -519,6 +519,9 @@ class Timber
     /**
      * Gets a post by title or slug.
      *
+     * Both lookups use `WP_Query`, so its filters, like `pre_get_posts`, apply. A title lookup only
+     * finds posts that the current user can see, unless you pass the `post_status` argument.
+     *
      * @api
      * @since 2.0.0
      * @example
@@ -536,76 +539,70 @@ class Timber
      *                                   case-sensitive, because the `=` comparison is used in
      *                                   MySQL.
      * @param array        $args {
-     *     Optional. An array of arguments to configure what is returned.
+     *     Optional. An array of arguments to configure what is returned. Other arguments, like
+     *     `post_status`, are passed to `WP_Query`.
      *
-     * 	   @type string|array     $post_type   Optional. What WordPress post type to limit the
+     *     @type string|array     $post_type   Optional. What WordPress post type to limit the
      *                                         results to. Defaults to 'any'
-     *     @type string           $order_by    Optional. The field to sort by. Defaults to
-     *                                         'post_date'
-     *     @type string           $order       Optional. The sort to apply. Defaults to ASC
+     *     @type string           $order_by    Optional. The field to sort by, like `post_date`,
+     *                                         `post_modified`, `post_title`, `menu_order` or
+     *                                         `ID`. Defaults to 'post_date'
+     *     @type string           $order       Optional. The sort to apply, `ASC` or `DESC`.
+     *                                         Defaults to 'ASC'
      *
      * }
      *
      * @return Post|null A Timber post or `null` if no post could be found. If multiple
      *                           posts with the same slug or title were found, it will select the
-     *                           post with the oldest date.
+     *                           first post in the sort order, which is the post with the oldest
+     *                           date by default.
      */
     public static function get_post_by($type, $search_value, $args = [])
     {
-        $post_id = false;
+        $search_value = \is_scalar($search_value) ? \trim((string) $search_value) : '';
+
+        // WP_Query ignores an empty slug or title, and would return any post.
+        if ('slug' === $type && '' !== \sanitize_title_for_query($search_value)) {
+            $field = 'name';
+        } elseif ('title' === $type && '' !== $search_value) {
+            $field = 'title';
+            // WP_Query removes slashes from the title.
+            $search_value = \wp_slash($search_value);
+        } else {
+            return null;
+        }
+
         $args = \wp_parse_args($args, [
             'post_type' => 'any',
             'order_by' => 'post_date',
             'order' => 'ASC',
         ]);
-        if ('slug' === $type) {
-            $args = \wp_parse_args($args, [
-                'name' => $search_value,
-                'fields' => 'ids',
-            ]);
-            $query = new WP_Query($args);
 
-            if ($query->post_count < 1) {
+        if (\is_array($args['post_type'])) {
+            $args['post_type'] = \array_values(\array_filter($args['post_type'], \is_string(...)));
+
+            if ([] === $args['post_type']) {
                 return null;
             }
-
-            $posts = $query->get_posts();
-            $post_id = \array_shift($posts);
-        } elseif ('title' === $type) {
-            /**
-             * The following section is inspired by post_exists() as well as get_page_by_title().
-             *
-             * These two functions always return the post with lowest ID. However, we want the post
-             * with oldest post date.
-             *
-             * @see \post_exists()
-             * @see \get_page_by_title()
-             */
-            global $wpdb;
-
-            $sql = "SELECT ID FROM $wpdb->posts WHERE post_title = %s";
-            $query_args = [$search_value];
-            if (\is_array($args['post_type'])) {
-                $post_type = \esc_sql($args['post_type']);
-                $post_type_in_string = "'" . \implode("','", $post_type) . "'";
-
-                $sql .= " AND post_type IN ($post_type_in_string)";
-            } elseif ('any' !== $args['post_type']) {
-                $sql .= ' AND post_type = %s';
-                $query_args[] = $args['post_type'];
-            }
-
-            // Always return the oldest post first.
-            $sql .= ' ORDER BY post_date ASC';
-
-            $post_id = $wpdb->get_var($wpdb->prepare($sql, $query_args));
         }
 
-        if (!$post_id) {
+        $query = new WP_Query([
+            ...\wp_parse_args($args, [
+                'orderby' => $args['order_by'],
+                'posts_per_page' => 1,
+                'ignore_sticky_posts' => true,
+                'no_found_rows' => true,
+            ]),
+            // Arguments that must not be changed.
+            $field => $search_value,
+            'fields' => 'ids',
+        ]);
+
+        if ([] === $query->posts) {
             return null;
         }
 
-        return self::get_post($post_id);
+        return self::get_post(\reset($query->posts));
     }
 
     /**
