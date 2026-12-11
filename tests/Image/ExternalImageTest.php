@@ -164,7 +164,8 @@ class ExternalImageTest extends TimberAttachmentTestCase
 
     public function testExternalImageWithExternalUrlAndNoImageExtension()
     {
-        $file = 'https://placehold.co/600x400';
+        // Without a format, placehold.co serves an SVG, which is not sideloaded.
+        $file = 'https://placehold.co/600x400/png';
         $filename = \basename(ImageHelper::get_sideloaded_file_loc($file));
         $this->delete_existing_sideloaded_image($file);
 
