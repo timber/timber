@@ -1178,7 +1178,7 @@ class ImageTest extends TimberAttachmentTestCase
         $webp_url = URLHelper::file_system_to_url($webp);
         $webp_size = \filesize($webp);
 
-        ImageHelper::img_to_webp($webp_url, 80, true);
+        $this->assertSame($webp_url, ImageHelper::img_to_webp($webp_url, 80, true));
         $this->assertFileExists($webp);
         $this->assertSame($webp_size, \filesize($webp));
 
@@ -1186,7 +1186,7 @@ class ImageTest extends TimberAttachmentTestCase
         $jpg_url = URLHelper::file_system_to_url($jpg);
         $jpg_size = \filesize($jpg);
 
-        ImageHelper::img_to_jpg($jpg_url, '#FFFFFF', true);
+        $this->assertSame($jpg_url, ImageHelper::img_to_jpg($jpg_url, '#FFFFFF', true));
         $this->assertFileExists($jpg);
         $this->assertSame($jpg_size, \filesize($jpg));
     }
@@ -1199,6 +1199,8 @@ class ImageTest extends TimberAttachmentTestCase
 
         $should_delete = [
             'photo-100x100-c-default.jpg',
+            'photo-300x100-c-top-center.jpg',
+            'photo-300x100-c-bottom-center.jpg',
             'photo-lbox-100x100-fff.jpg',
             'photo-tojpg.jpg',
             'photo-tojpg-100x100-c-default.jpg',
