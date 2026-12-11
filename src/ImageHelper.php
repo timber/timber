@@ -465,6 +465,9 @@ class ImageHelper
      * [`timber/sideload_image/subdir`](https://timber.github.io/docs/v2/hooks/filters/#timber/sideload_image/subdir)
      * filter. You can disable this behavior using the same filter.
      *
+     * Only raster images are stored. When a downloaded file is not an image, an empty string is
+     * returned, and the URL is not downloaded again for an hour.
+     *
      * @param string $file The URL to the original file.
      *
      * @return string The URL to the downloaded file.
@@ -518,6 +521,12 @@ class ImageHelper
             return \trailingslashit($upload['url']) . \wp_basename($loc);
         }
 
+        // Don't download a file again if it was not an image.
+        $rejected_key = 'timber_sideload_rejected_' . \md5($file);
+        if (false !== \get_transient($rejected_key)) {
+            return '';
+        }
+
         // Download file to temp location
         if (!\function_exists('download_url')) {
             require_once ABSPATH . '/wp-admin/includes/file.php';
@@ -532,6 +541,8 @@ class ImageHelper
         try {
             // Only store images, whatever file types the current user is allowed to upload.
             if (!self::is_sideloadable_image($tmp)) {
+                \set_transient($rejected_key, 1, HOUR_IN_SECONDS);
+
                 return '';
             }
 

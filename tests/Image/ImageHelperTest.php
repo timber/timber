@@ -10,6 +10,7 @@ use Timber\ImageHelper;
 use Timber\Tests\TimberAttachmentTestCase;
 use Timber\Timber;
 use Timber\URLHelper;
+use WP_Error;
 
 #[Group('called-post-constructor')]
 #[Group('image')]
@@ -446,6 +447,34 @@ class ImageHelperTest extends TimberAttachmentTestCase
         $this->delete_sideloaded_file($url);
 
         $this->assertSame('', ImageHelper::resize($url, 100, 100));
+    }
+
+    public function testSideloadImageDoesNotDownloadRejectedFileAgain()
+    {
+        $url = 'https://example.com/rejected.jpg';
+        $requests = $this->fake_external_files('<!doctype html><script>alert(1)</script>');
+        $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame(1, $requests->count);
+    }
+
+    public function testSideloadImageRetriesFailedDownload()
+    {
+        $url = 'https://example.com/unreachable.jpg';
+        $requests = (object) [
+            'count' => 0,
+        ];
+        $this->add_filter_temporarily('pre_http_request', function () use ($requests) {
+            ++$requests->count;
+            return new WP_Error('http_request_failed', 'Operation timed out');
+        });
+        $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame(2, $requests->count);
     }
 
     public function testSideloadImageCleansUpWhenStoringFails()
