@@ -170,6 +170,100 @@ class TimberMainClassTest extends TimberIntegrationTestCase
         $this->assertEquals($post_id_movie, $post_multiple_any->ID);
     }
 
+    public function testGetPostBySlugOrder()
+    {
+        $oldest_id = static::factory()->post->create([
+            'post_type' => 'post',
+            'post_name' => 'privacy',
+            'post_date' => '2018-01-10 02:58:18',
+            'menu_order' => 2,
+        ]);
+        $newest_id = static::factory()->post->create([
+            'post_type' => 'page',
+            'post_name' => 'privacy',
+            'post_date' => '2020-01-10 02:58:18',
+            'menu_order' => 1,
+        ]);
+
+        $this->assertSame($oldest_id, Timber::get_post_by('slug', 'privacy')->ID);
+        $this->assertSame($newest_id, Timber::get_post_by('slug', 'privacy', [
+            'order_by' => 'menu_order',
+        ])->ID);
+        $this->assertSame($oldest_id, Timber::get_post_by('slug', 'privacy', [
+            'order_by' => 'menu_order',
+            'order' => 'DESC',
+        ])->ID);
+    }
+
+    public function testGetPostByTitleOrder()
+    {
+        $oldest_id = static::factory()->post->create([
+            'post_title' => 'Privacy',
+            'post_date' => '2018-01-10 02:58:18',
+            'menu_order' => 2,
+        ]);
+        $newest_id = static::factory()->post->create([
+            'post_title' => 'Privacy',
+            'post_date' => '2020-01-10 02:58:18',
+            'menu_order' => 1,
+        ]);
+
+        $this->assertSame($oldest_id, Timber::get_post_by('title', 'Privacy')->ID);
+        $this->assertSame($newest_id, Timber::get_post_by('title', 'Privacy', [
+            'order' => 'desc',
+        ])->ID);
+        $this->assertSame($newest_id, Timber::get_post_by('title', 'Privacy', [
+            'order_by' => 'menu_order',
+        ])->ID);
+        $this->assertSame($oldest_id, Timber::get_post_by('title', 'Privacy', [
+            'order_by' => 'menu_order',
+            'order' => 'DESC',
+        ])->ID);
+        $this->assertSame($newest_id, Timber::get_post_by('title', 'Privacy', [
+            'order_by' => 'date',
+            'order' => 'DESC',
+        ])->ID);
+    }
+
+    public function testGetPostByTitleWithInvalidOrder()
+    {
+        $oldest_id = static::factory()->post->create([
+            'post_title' => 'Privacy',
+            'post_date' => '2018-01-10 02:58:18',
+        ]);
+        static::factory()->post->create([
+            'post_title' => 'Privacy',
+            'post_date' => '2020-01-10 02:58:18',
+        ]);
+
+        // Added to the query as it is, this would return the newest post.
+        $post = Timber::get_post_by('title', 'Privacy', [
+            'order_by' => 'post_date DESC, post_date',
+            'order' => 'ASC',
+        ]);
+
+        $this->assertSame($oldest_id, $post->ID);
+    }
+
+    public function testGetPostByIgnoresArgumentsThatChangeTheSearch()
+    {
+        $post_id = static::factory()->post->create([
+            'post_title' => \wp_slash('AC\DC'),
+            'post_name' => 'acdc',
+        ]);
+
+        $post = Timber::get_post_by('title', 'AC\DC', [
+            'title' => 'AC\DC',
+            'fields' => 'id=>parent',
+        ]);
+        $this->assertSame($post_id, $post->ID);
+
+        $post = Timber::get_post_by('slug', 'acdc', [
+            'name' => 'other',
+        ]);
+        $this->assertSame($post_id, $post->ID);
+    }
+
     public function testGetPostByTitleForNonexistentPost()
     {
         static::factory()->post->create();
@@ -201,6 +295,102 @@ class TimberMainClassTest extends TimberIntegrationTestCase
         ]);
 
         $this->assertSame($page_id, $post->ID);
+    }
+
+    public function testGetPostByTitleWithEmptyPostTypesArray()
+    {
+        static::factory()->post->create([
+            'post_title' => 'Pulp Fiction',
+        ]);
+
+        $post = Timber::get_post_by('title', 'Pulp Fiction', [
+            'post_type' => [],
+        ]);
+
+        $this->assertSame(null, $post);
+    }
+
+    public function testGetPostByTitleIgnoresInvalidPostTypes()
+    {
+        $page_id = static::factory()->post->create([
+            'post_title' => 'Pulp Fiction',
+            'post_type' => 'page',
+        ]);
+
+        $post = Timber::get_post_by('title', 'Pulp Fiction', [
+            'post_type' => [['post'], 42, '%s', 'page'],
+        ]);
+
+        $this->assertSame($page_id, $post->ID);
+    }
+
+    public function testGetPostByTitleIgnoresRevisions()
+    {
+        $post_id = static::factory()->post->create([
+            'post_title' => 'Kill Bill',
+            'post_date' => '2020-01-10 02:58:18',
+        ]);
+        // An older revision with the same title, like the revisions of a scheduled post.
+        static::factory()->post->create([
+            'post_title' => 'Kill Bill',
+            'post_type' => 'revision',
+            'post_status' => 'inherit',
+            'post_parent' => $post_id,
+            'post_date' => '2019-01-10 02:58:18',
+        ]);
+
+        $this->assertSame($post_id, Timber::get_post_by('title', 'Kill Bill')->ID);
+    }
+
+    public function testGetPostByTitleIgnoresTrashedPosts()
+    {
+        static::factory()->post->create([
+            'post_title' => 'Kill Bill',
+            'post_status' => 'trash',
+            'post_date' => '2019-01-10 02:58:18',
+        ]);
+        $post_id = static::factory()->post->create([
+            'post_title' => 'Kill Bill',
+            'post_date' => '2020-01-10 02:58:18',
+        ]);
+
+        $this->assertSame($post_id, Timber::get_post_by('title', 'Kill Bill')->ID);
+    }
+
+    public function testGetPostByTitleWithPostStatus()
+    {
+        $draft_id = static::factory()->post->create([
+            'post_title' => 'Kill Bill',
+            'post_status' => 'draft',
+        ]);
+
+        $this->assertSame(null, Timber::get_post_by('title', 'Kill Bill'));
+        $this->assertSame($draft_id, Timber::get_post_by('title', 'Kill Bill', [
+            'post_status' => 'draft',
+        ])->ID);
+    }
+
+    public function testGetPostByTitleWithBackslash()
+    {
+        $post_id = static::factory()->post->create([
+            'post_title' => \wp_slash('AC\DC'),
+        ]);
+
+        $this->assertSame('AC\DC', \get_post($post_id)->post_title);
+        $this->assertSame($post_id, Timber::get_post_by('title', 'AC\DC')->ID);
+    }
+
+    public function testGetPostByEmptyValue()
+    {
+        static::factory()->post->create([
+            'post_title' => 'Kill Bill',
+            'post_name' => 'kill-bill',
+        ]);
+
+        $this->assertSame(null, Timber::get_post_by('title', ''));
+        $this->assertSame(null, Timber::get_post_by('title', ' '));
+        $this->assertSame(null, Timber::get_post_by('slug', ''));
+        $this->assertSame(null, Timber::get_post_by('slug', '!!!'));
     }
 
     public function testGetPostFromPostObject()
