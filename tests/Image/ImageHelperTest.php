@@ -340,7 +340,48 @@ class ImageHelperTest extends TimberAttachmentTestCase
             'text' => ['https://example.com/payload.txt', 'hello'],
             'html with an image extension' => ['https://example.com/payload.jpg', '<!doctype html><script>alert(1)</script>'],
             'html without an extension' => ['https://example.com/payload', '<!doctype html><script>alert(1)</script>'],
+            // PHP detects these as XBM images.
+            'html with xbm defines' => ['https://example.com/payload.jpg', "<!doctype html><script>alert(1)</script><!--\n#define a_width 1\n#define a_height 1\n-->"],
+            'svg with xbm defines' => ['https://example.com/payload.svg', "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"><!--\n#define a_width 1\n#define a_height 1\n--></svg>"],
+            'flash with an image extension' => ['https://example.com/payload.png', "FWS\x09\x00\x00\x00\x00\x78\x00\x05\x5f\x00\x00\x0f\xa0\x00\x00\x18\x01\x00"],
+            'image with an html extension' => ['https://example.com/payload.html', \file_get_contents(__DIR__ . '/../Fixtures/assets/flag.png')],
+            'image with a php extension' => ['https://example.com/payload.php', \file_get_contents(__DIR__ . '/../Fixtures/assets/flag.png')],
         ];
+    }
+
+    public function testSideloadImageDoesNotDownloadFilesWithNonImageExtension()
+    {
+        $requests = $this->fake_external_file('<!doctype html><script>alert(1)</script>');
+
+        $this->assertSame('', ImageHelper::sideload_image('https://example.com/payload.html'));
+        $this->assertSame(0, $requests->count);
+    }
+
+    public function testSideloadImageIgnoresStoredFileWithNonImageExtension()
+    {
+        // A file stored by an earlier version.
+        $url = 'https://example.com/stored.html';
+        $loc = $this->delete_sideloaded_file($url);
+        \wp_mkdir_p(\dirname($loc));
+        \file_put_contents($loc, '<!doctype html><script>alert(1)</script>');
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+
+        \unlink($loc);
+    }
+
+    public function testSideloadImageWithUppercaseExtensionAndQueryString()
+    {
+        $url = 'https://example.com/cardinals.JPG?w=100';
+        $this->fake_external_file(\file_get_contents(__DIR__ . '/../Fixtures/assets/cardinals.jpg'));
+        $loc = $this->delete_sideloaded_file($url);
+
+        $sideloaded = ImageHelper::sideload_image($url);
+
+        $this->assertSame(\basename($loc), \basename($sideloaded));
+        $this->assertFileExists($loc);
+
+        $this->delete_sideloaded_file($url);
     }
 
     public function testSideloadImageKeepsImageWithOtherImageExtension()
@@ -368,10 +409,18 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     /**
      * Makes every HTTP request download a file with the given content.
+     *
+     * @return object An object whose `count` property counts the requests.
      */
-    private function fake_external_file(string $content): void
+    private function fake_external_file(string $content): object
     {
-        $this->add_filter_temporarily('pre_http_request', function ($response, $args) use ($content) {
+        $requests = (object) [
+            'count' => 0,
+        ];
+
+        $this->add_filter_temporarily('pre_http_request', function ($response, $args) use ($content, $requests) {
+            ++$requests->count;
+
             if (!empty($args['filename'])) {
                 \file_put_contents($args['filename'], $content);
             }
@@ -387,6 +436,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
                 'filename' => $args['filename'] ?? null,
             ];
         }, 10, 2);
+
+        return $requests;
     }
 
     /**
