@@ -264,6 +264,36 @@ class TimberMainClassTest extends TimberIntegrationTestCase
         $this->assertSame($post_id, $post->ID);
     }
 
+    public function testGetPostByOnlyFindsVisiblePosts()
+    {
+        $future_id = static::factory()->post->create([
+            'post_title' => 'Black Friday',
+            'post_name' => 'black-friday',
+            'post_status' => 'future',
+            'post_date' => '2030-01-01 00:00:00',
+        ]);
+        $private_id = static::factory()->post->create([
+            'post_title' => 'Secret',
+            'post_name' => 'secret',
+            'post_status' => 'private',
+        ]);
+
+        $this->assertSame(null, Timber::get_post_by('slug', 'black-friday'));
+        $this->assertSame(null, Timber::get_post_by('title', 'Black Friday'));
+        $this->assertSame(null, Timber::get_post_by('slug', 'secret'));
+        $this->assertSame(null, Timber::get_post_by('title', 'Secret'));
+        $this->assertSame($future_id, Timber::get_post_by('slug', 'black-friday', [
+            'post_status' => 'future',
+        ])->ID);
+
+        \wp_set_current_user(static::factory()->user->create([
+            'role' => 'editor',
+        ]));
+
+        $this->assertSame($private_id, Timber::get_post_by('slug', 'secret')->ID);
+        $this->assertSame($private_id, Timber::get_post_by('title', 'Secret')->ID);
+    }
+
     public function testGetPostByTitleForNonexistentPost()
     {
         static::factory()->post->create();
