@@ -32,7 +32,7 @@ class ImageDimensionsTestable extends ImageDimensions
  */
 final class ExternalResourceProbe
 {
-    public const SCHEME = 'timber-test';
+    public const string SCHEME = 'timber-test';
 
     /**
      * @var string[]

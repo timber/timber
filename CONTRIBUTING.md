@@ -315,6 +315,34 @@ Test behavior can be configured via environment variables:
 - `WP_MULTISITE` – Set to `1` to run tests in multisite mode
 - `WP_VERSION` – WordPress version to test against (default: `latest`)
 
+## Supported PHP and WordPress versions
+
+The policy lives in the [README](README.md#supported-versions): the 4 most recent PHP minor versions and the 3 most recent WordPress major releases.
+
+Only the oldest and the latest WordPress version are in the CI matrix. PHP versions are picked up from the `php` constraint in `composer.json`.
+
+### Yearly update checklist
+
+Do this every December, once the new WordPress major release is out. The new PHP version has been released by then.
+
+1. Work out the new window: the 4 newest PHP minors, the 3 newest WordPress majors. Check [php.net/supported-versions](https://www.php.net/supported-versions.php) and the [WordPress release archive](https://wordpress.org/download/releases/).
+2. Update the places below.
+3. Remove workarounds for dropped versions. Search for `version_compare`, `isWordPressVersion`, `PHP_VERSION_ID` and `function_exists` guards in `src/` and `tests/`.
+4. Run `composer rector:fix`, `composer cs`, `composer analyze` and `composer test:all`. Also run the tests against the oldest WordPress version with `WP_VERSION=<oldest> composer test`.
+5. Mention the raised minimums in the PR description, since users on the dropped versions can no longer update.
+
+| What | Where |
+|------|-------|
+| Minimum PHP | `require.php` in [composer.json](composer.json), for example `^8.3` |
+| Minimum WordPress | `Timber::MINIMUM_WP_VERSION` in [src/Timber.php](src/Timber.php), as `major.minor` (`7.0`, not `7.0.0`) |
+| PHP versions in CI | Derived from `composer.json` by the `php-versions` job in [.github/workflows/php-unit-tests.yml](.github/workflows/php-unit-tests.yml). Nothing to change |
+| Oldest PHP/WP job, coverage job and Twig `use_yield` job | The `include` entries in [.github/workflows/php-unit-tests.yml](.github/workflows/php-unit-tests.yml). Set `php` to the new minimum PHP and `wp` to the new minimum WordPress |
+| Experimental PHP/WP jobs | Same file. Move them to the next unreleased PHP version and WordPress `trunk` |
+| Default PHP for other workflows | `PHP_VERSION` default in [.github/actions/setup/action.yml](.github/actions/setup/action.yml) |
+| Rector PHP level | `withPhpSets()` in [rector.php](rector.php), for example `php83: true` |
+| Hard-coded WordPress minimum in tests | [tests/AdminTest.php](tests/AdminTest.php) |
+| Supported versions in the docs | The "Supported versions" section of the [README](README.md#supported-versions) |
+
 ## Process
 
 All PRs receive a review from at least one maintainer. We’ll do our best to do that review as soon as possible, but we’d rather go slow and get it right than merge in code with issues that just lead to trouble.

@@ -47,7 +47,7 @@
     "docs": "https://timber.github.io/docs/"
   },
   "require": {
-    "php": "^8.2",
+    "php": "^8.3",
     "ext-xmlreader": "*",
     "twig/twig": "^3.27"
   },

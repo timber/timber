@@ -31,7 +31,7 @@ class ImageHelper
     /**
      * File extensions that sideloaded images can be stored with.
      */
-    private const SIDELOAD_EXTENSIONS = [
+    private const array SIDELOAD_EXTENSIONS = [
         'jpg',
         'jpeg',
         'jpe',
@@ -52,7 +52,7 @@ class ImageHelper
     /**
      * Image types that sideloaded files can contain, as detected by `wp_get_image_mime()`.
      */
-    private const SIDELOAD_MIME_TYPES = [
+    private const array SIDELOAD_MIME_TYPES = [
         'image/jpeg',
         'image/gif',
         'image/png',

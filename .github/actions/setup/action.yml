@@ -3,7 +3,7 @@ description: 'Setup PHP & installs composer dependencies'
 inputs:
   PHP_VERSION:
     description: PHP version
-    default: "8.2"
+    default: "8.3"
     required: false
   PHP_TOOLS:
     description: Additional PHP tools to install via setup-php.
