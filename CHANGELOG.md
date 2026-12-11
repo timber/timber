@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.5.3](https://github.com/timber/timber/compare/v2.5.2...v2.5.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **image:** Only accept binary image types when sideloading ([48246af](https://github.com/timber/timber/commit/48246afe9624f828fd553a817f6d4b1fe3f36fa0))
+* **image:** Only store images when sideloading external files ([f8c7b14](https://github.com/timber/timber/commit/f8c7b1458b6a627b26f2d2fe83c059e6936c75a2))
+* **posts:** Escape post types in the title lookup of Timber::get_post_by() ([2d10924](https://github.com/timber/timber/commit/2d109245f610bc13e0f93e23ea130dd70ba8d349))
+
+
+### Tests
+
+* **posts:** Add a positive control to the get_post_by() escaping test ([d12ece2](https://github.com/timber/timber/commit/d12ece2b0110f99552b80faf269972d3ffb379b1))
+
 ## [2.5.2](https://github.com/timber/timber/compare/v2.5.1...v2.5.2) (2026-11-25)
 
 
