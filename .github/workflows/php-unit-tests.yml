@@ -40,15 +40,15 @@ jobs:
     permissions:
       contents: read
     outputs:
-      versions: ${{ steps.versions.outputs.version }}
+      versions: ${{ steps.php-matrix.outputs.versions }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          sparse-checkout: composer.json
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-      - id: versions
-        uses: WyriHaximus/github-action-composer-php-versions-in-range@b1da538007a030a09a7d257bd3881829a3544882 # v2.1.0
-        with:
-          upcomingReleases: true
+      - id: php-matrix
+        uses: typisttech/php-matrix-action@83fa932e54268a4b7644859f55c6c1679078007a # v4.0.1
 
   # =============================================================================
   # Compatibility tests: PHP versions x WP versions
@@ -90,13 +90,13 @@ jobs:
             coverage: false
             twig-yield: true
           # Trunk (experimental)
-          - php: '8.5'
+          - php: '8.6'
             wp: 'trunk'
             dependency-version: 'highest'
             experimental: true
             coverage: false
           # Next PHP release (experimental)
-          - php: '8.6'
+          - php: '8.7'
             wp: 'latest'
             dependency-version: 'highest'
             experimental: true
