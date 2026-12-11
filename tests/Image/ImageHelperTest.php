@@ -504,6 +504,25 @@ class ImageHelperTest extends TimberAttachmentTestCase
         $this->assertFileDoesNotExist($tmp);
     }
 
+    public function testSideloadImageFindsStoredFileWithSanitizedName()
+    {
+        // Keep the original file name, which WordPress changes when it stores the file.
+        $this->add_filter_temporarily('timber/sideload_image/basename', fn ($basename, $path_parts) => $path_parts['filename'], 10, 2);
+        $url = 'https://example.com/photo.php.jpg';
+        $requests = $this->fake_external_files();
+        $loc = $this->delete_sideloaded_file($url);
+
+        $first = ImageHelper::sideload_image($url);
+        $second = ImageHelper::sideload_image($url);
+
+        $this->assertSame('photo.php_.jpg', \basename($loc));
+        $this->assertSame($first, $second);
+        $this->assertSame(\basename($loc), \basename($second));
+        $this->assertSame(1, $requests->count);
+
+        $this->delete_sideloaded_file($url);
+    }
+
     #[DoesNotPerformAssertions]
     public function testDeleteFalseFile()
     {
