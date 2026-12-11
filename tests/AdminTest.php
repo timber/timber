@@ -49,13 +49,13 @@ class AdminTest extends TimberIntegrationTestCase
     }
 
     /**
-     * WordPress reports a major release as `6.8`, not `6.8.0`. The two-segment string
+     * WordPress reports a major release as `7.0`, not `7.0.0`. The two-segment string
      * must be treated as meeting the minimum, otherwise the notice shows on the exact
      * release Timber targets.
      */
     public function testNoNoticeWhenRunningMajorReleaseOfMinimum(): void
     {
-        Admin::init('6.8');
+        Admin::init('7.0');
 
         \ob_start();
         \do_action('admin_notices');
