@@ -239,6 +239,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolder()
     {
+        $this->fake_external_files();
+
         $filename = 'acGwPDj4_400x400';
         $url = ImageHelper::sideload_image(
             'https://pbs.twimg.com/profile_images/768086933310476288/' . $filename . '.jpg'
@@ -251,6 +253,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolderChanged()
     {
+        $this->fake_external_files();
+
         $this->add_filter_temporarily('timber/sideload_image/subdir', fn ($subdir) => 'external');
 
         $filename = 'acGwPDj4_400x400';
@@ -265,6 +269,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolderEmpty()
     {
+        $this->fake_external_files();
+
         $this->add_filter_temporarily('timber/sideload_image/subdir', fn ($subdir) => '');
 
         $filename = 'acGwPDj4_400x400';
@@ -280,6 +286,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolderFalse()
     {
+        $this->fake_external_files();
+
         $this->add_filter_temporarily('timber/sideload_image/subdir', '__return_false');
 
         $filename = 'acGwPDj4_400x400';
@@ -334,9 +342,11 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testDeleteSideloadedFile()
     {
+        $this->fake_external_files();
+
         $filename = 'acGwPDj4_400x400';
         $img = ImageHelper::sideload_image('https://pbs.twimg.com/profile_images/768086933310476288/' . $filename . '.jpg');
-        $files = \scandir('/tmp');
+        $files = \scandir(\get_temp_dir());
         $matches = false;
         foreach ($files as $file) {
             $substr = \substr($file, 0, \strlen($filename));
@@ -354,7 +364,7 @@ class ImageHelperTest extends TimberAttachmentTestCase
         \wp_set_current_user(static::factory()->user->create([
             'role' => 'administrator',
         ]));
-        $this->fake_external_file($content);
+        $this->fake_external_files($content);
         $loc = $this->delete_sideloaded_file($url);
 
         $this->assertSame('', ImageHelper::sideload_image($url));
@@ -381,7 +391,7 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageDoesNotDownloadFilesWithNonImageExtension()
     {
-        $requests = $this->fake_external_file('<!doctype html><script>alert(1)</script>');
+        $requests = $this->fake_external_files('<!doctype html><script>alert(1)</script>');
 
         $this->assertSame('', ImageHelper::sideload_image('https://example.com/payload.html'));
         $this->assertSame(0, $requests->count);
@@ -403,7 +413,7 @@ class ImageHelperTest extends TimberAttachmentTestCase
     public function testSideloadImageWithUppercaseExtensionAndQueryString()
     {
         $url = 'https://example.com/cardinals.JPG?w=100';
-        $this->fake_external_file(\file_get_contents(__DIR__ . '/../Fixtures/assets/cardinals.jpg'));
+        $this->fake_external_files(\file_get_contents(__DIR__ . '/../Fixtures/assets/cardinals.jpg'));
         $loc = $this->delete_sideloaded_file($url);
 
         $sideloaded = ImageHelper::sideload_image($url);
@@ -417,7 +427,7 @@ class ImageHelperTest extends TimberAttachmentTestCase
     public function testSideloadImageKeepsImageWithOtherImageExtension()
     {
         $url = 'https://example.com/mountains.jpg';
-        $this->fake_external_file(\file_get_contents(__DIR__ . '/../Fixtures/assets/mountains.webp'));
+        $this->fake_external_files(\file_get_contents(__DIR__ . '/../Fixtures/assets/mountains.webp'));
         $loc = $this->delete_sideloaded_file($url);
 
         $sideloaded = ImageHelper::sideload_image($url);
@@ -431,59 +441,10 @@ class ImageHelperTest extends TimberAttachmentTestCase
     public function testResizeExternalNonImageFile()
     {
         $url = 'https://example.com/payload.html';
-        $this->fake_external_file('<!doctype html><script>alert(1)</script>');
+        $this->fake_external_files('<!doctype html><script>alert(1)</script>');
         $this->delete_sideloaded_file($url);
 
         $this->assertSame('', ImageHelper::resize($url, 100, 100));
-    }
-
-    /**
-     * Makes every HTTP request download a file with the given content.
-     *
-     * @return object An object whose `count` property counts the requests.
-     */
-    private function fake_external_file(string $content): object
-    {
-        $requests = (object) [
-            'count' => 0,
-        ];
-
-        $this->add_filter_temporarily('pre_http_request', function ($response, $args) use ($content, $requests) {
-            ++$requests->count;
-
-            if (!empty($args['filename'])) {
-                \file_put_contents($args['filename'], $content);
-            }
-
-            return [
-                'headers' => [],
-                'body' => '',
-                'response' => [
-                    'code' => 200,
-                    'message' => 'OK',
-                ],
-                'cookies' => [],
-                'filename' => $args['filename'] ?? null,
-            ];
-        }, 10, 2);
-
-        return $requests;
-    }
-
-    /**
-     * Deletes a sideloaded file left by an earlier run and returns its location.
-     */
-    private function delete_sideloaded_file(string $url): string
-    {
-        \add_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
-        $loc = ImageHelper::get_sideloaded_file_loc($url);
-        \remove_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
-
-        if (\file_exists($loc)) {
-            \unlink($loc);
-        }
-
-        return $loc;
     }
 
     #[DoesNotPerformAssertions]

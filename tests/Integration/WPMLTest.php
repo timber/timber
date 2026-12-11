@@ -81,6 +81,8 @@ class WPMLTest extends TimberIntegrationTestCase
 
     public function testWPMLurlRemote()
     {
+        $this->fake_external_files();
+
         // this test replicates the url issue caused by the WPML language identifier in the url
         // However, WPML can't be installed with composer so this test mocks the WPML plugin
 

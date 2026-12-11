@@ -237,13 +237,10 @@ class ImageTest extends TimberAttachmentTestCase
         $this->assertNotEquals($native, $mine);
     }
 
-    #[Group('maybeSkipped')]
     public function testExternalImageResize()
     {
-        // Skip test if not connected to internet
-        if (!@\fsockopen('www.google.com', 80, $errno, $errstr, 3)) {
-            $this->markTestSkipped('Cannot test external images when not connected to internet');
-        }
+        $this->fake_external_files();
+
         $data = [];
         $data['size'] = [
             'width' => 600,
