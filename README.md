@@ -67,6 +67,15 @@ Follow the [Installation Guide](https://timber.github.io/docs/v2/installation/in
 
 Setup the [Timber Starter Theme](https://timber.github.io/docs/v2/installation/installation/#use-the-starter-theme). Once you have that installed in your WordPress setup, continue reading the [Getting Started guide to Theming](https://timber.github.io/docs/v2/getting-started/introduction/).
 
+## Supported versions
+
+Timber 2.x follows a fixed support policy for PHP and WordPress:
+
+- **PHP**: the 4 most recent minor versions (for example 8.3, 8.4, 8.5 and 8.6).
+- **WordPress**: the 3 most recent major releases (for example 7.0, 7.1 and 7.2).
+
+We review this every December, after the new PHP version (late November) and the last WordPress major release of the year have shipped. When a version drops out of the window, we raise the minimum in `composer.json` and `Timber::MINIMUM_WP_VERSION` and remove it from our test matrix. Maintainers can find the checklist for this in [CONTRIBUTING.md](CONTRIBUTING.md#supported-php-and-wordpress-versions).
+
 ## Timber’s mission
 
 Timber is a tool for developers who want to translate their HTML into high-quality WordPress themes through an intuitive, consistent and fully-accessible interface.

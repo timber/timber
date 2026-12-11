@@ -9,7 +9,7 @@
 
 Only the 2.x release line receives security fixes. Timber 1.x has reached its end of life and will not receive any further security updates. If you are still running Timber 1.x, please [upgrade to Timber 2.x](https://timber.github.io/docs/v2/upgrade-guides/2.0/).
 
-Reports are assessed against the PHP versions Timber 2.x supports (`^8.2`) and a WordPress version that still receives updates.
+Reports are assessed against the PHP and WordPress versions listed under [Supported versions](README.md#supported-versions) in the README.
 
 ## Reporting a Vulnerability
 If you discover a security vulnerability within Timber, please submit your report via the link below. Please be mindful of the fact that the maintainers are working on Timber in their free time, so the initial response can take some time.
