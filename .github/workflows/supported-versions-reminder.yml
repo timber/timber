@@ -1,0 +1,48 @@
+name: Supported versions reminder
+
+on:
+  schedule:
+    # 08:00 UTC on 1 December, every year
+    - cron: '0 8 1 12 *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  reminder:
+    name: Open version update issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 2.x
+          persist-credentials: false
+
+      - name: Determine required version updates
+        id: versions
+        run: |
+          status=0
+          bash .github/scripts/supported-versions.sh "$RUNNER_TEMP/issue-body.md" || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "update_needed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -ne 10 ]; then
+            exit "$status"
+          fi
+
+      - name: Open issue
+        if: steps.versions.outputs.update_needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Update supported PHP and WordPress versions ($(date -u +%Y))"
+          existing="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            echo "Issue #$existing is already open."
+            exit 0
+          fi
+          gh issue create --title "$title" --label todo --body-file "$RUNNER_TEMP/issue-body.md"
