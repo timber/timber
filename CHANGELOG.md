@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.6.1](https://github.com/timber/timber/compare/v2.6.0...v2.6.1) (2026-12-15)
+
+
+### Continuous Integration
+
+* Add supported versions reminder workflow and script ([#3343](https://github.com/timber/timber/issues/3343)) ([b702ba4](https://github.com/timber/timber/commit/b702ba4f3dad1d3f47d2d17b2dbc3163e50f37c8))
+
+
+### Miscellaneous Chores
+
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.2 ([#3344](https://github.com/timber/timber/issues/3344)) ([26cfdc1](https://github.com/timber/timber/commit/26cfdc1af151f771d40f4cb7817ac0f0bb04e258))
+* **deps:** bump peter-evans/create-issue-from-file from 6.0.0 to 6.1.0 ([#3345](https://github.com/timber/timber/issues/3345)) ([09eae19](https://github.com/timber/timber/commit/09eae194ca58a31f8afa59ce5e4b957dd566d6ea))
+* Document supported PHP and WordPress versions and apply them for 2026 ([#3342](https://github.com/timber/timber/issues/3342)) ([291d8a0](https://github.com/timber/timber/commit/291d8a0b7b6295bf84033b8fa0ff0f78ee1fabc7))
+
 ## [2.6.0](https://github.com/timber/timber/compare/v2.5.1...v2.6.0) (2026-12-11)
 
 
