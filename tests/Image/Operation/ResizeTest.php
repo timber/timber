@@ -172,6 +172,8 @@ class ResizeTest extends TimberIntegrationTestCase
 
     public function testSideloadedResize()
     {
+        $this->fake_external_files();
+
         $filename = 'acGwPDj4_400x400.jpg';
         $url = 'https://pbs.twimg.com/profile_images/768086933310476288/' . $filename;
 

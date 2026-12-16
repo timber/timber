@@ -15,7 +15,7 @@ return RectorConfig::configure()
         __DIR__ . '/tests',
     ])
     ->withPhpSets(
-        php82: true,
+        php83: true,
     )
     ->withSets([
         PHPUnitSetList::COMPOSER_BASED,

@@ -11,3 +11,5 @@ The Timber plugin on WordPress.org is closed and its support forum is no longer 
 ## Supported versions
 
 Only Timber 2.x is supported. Timber 1.x has reached its end of life and receives no updates, including security fixes. See the [Timber 2.0 Upgrade Guide](https://timber.github.io/docs/v2/upgrade-guides/2.0/).
+
+For the PHP and WordPress versions Timber 2.x supports, see [Supported versions](https://github.com/timber/timber#supported-versions) in the README.

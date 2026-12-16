@@ -28,6 +28,46 @@ class ImageHelper
 
     public const BASE_CONTENT = 2;
 
+    /**
+     * File extensions that sideloaded images can be stored with.
+     */
+    private const array SIDELOAD_EXTENSIONS = [
+        'jpg',
+        'jpeg',
+        'jpe',
+        'gif',
+        'png',
+        'bmp',
+        'tif',
+        'tiff',
+        'webp',
+        'avif',
+        'ico',
+        'heic',
+        'heif',
+        'heics',
+        'heifs',
+    ];
+
+    /**
+     * Image types that sideloaded files can contain, as detected by `wp_get_image_mime()`.
+     */
+    private const array SIDELOAD_MIME_TYPES = [
+        'image/jpeg',
+        'image/gif',
+        'image/png',
+        'image/bmp',
+        'image/tiff',
+        'image/webp',
+        'image/avif',
+        'image/vnd.microsoft.icon',
+        'image/x-icon',
+        'image/heic',
+        'image/heif',
+        'image/heic-sequence',
+        'image/heif-sequence',
+    ];
+
     public static $home_url;
 
     /**
@@ -225,6 +265,8 @@ class ImageHelper
      *                      (https://example.org/wp-content/uploads/2014/image.jpg) or
      *                      (/wp-content/uploads/2014/image.jpg).
      * @param string $bghex The hex color to use for transparent zones.
+     * @param bool   $force Optional. Whether to remove any already existing result file and
+     *                      force file generation. A JPG source is returned as is. Default `false`.
      * @return string The URL of the processed image.
      */
     public static function img_to_jpg($src, $bghex = '#FFFFFF', $force = false)
@@ -242,7 +284,8 @@ class ImageHelper
      * @param int    $quality Range from `0` (worst quality, smaller file) to `100` (best quality,
      *                        biggest file).
      * @param bool   $force   Optional. Whether to remove any already existing result file and
-     *                        force file generation. Default `false`.
+     *                        force file generation. A WEBP source is returned as is, so
+     *                        `$quality` doesn't apply to it. Default `false`.
      * @return string The URL of the processed image. If webp is not supported, a jpeg image will be
      *                        generated.
      */
@@ -325,11 +368,10 @@ class ImageHelper
         $dir = $info['dirname'];
         $ext = $info['extension'];
         $filename = $info['filename'];
-
-        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-[a-z]*.');
-        self::process_delete_generated_files($filename, $ext, $dir, '-lbox-[0-9999999]*', '-lbox-[0-9]*x[0-9]*-[a-zA-Z0-9]*.');
-        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg.*');
-        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*');
+        self::process_delete_generated_files($filename, $ext, $dir, '-[0-9999999]*', '-[0-9]*x[0-9]*-c-(?:[a-z]*|top-center|bottom-center)\.');
+        self::process_delete_generated_files($filename, $ext, $dir, '-lbox-[0-9999999]*', '-lbox-[0-9]*x[0-9]*-[a-zA-Z0-9]*\.');
+        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg.*', '-tojpg\.');
+        self::process_delete_generated_files($filename, 'jpg', $dir, '-tojpg-[0-9999999]*', '-tojpg-[0-9]*x[0-9]*-c-(?:[a-z]*|top-center|bottom-center)\.');
 
         // Delete the JPG created with collision-safe filenames enabled (pic.png becomes
         // pic-png-13cdb71f.jpg, see ToJpg::filename()).
@@ -376,10 +418,11 @@ class ImageHelper
         if ($files === false || empty($files)) {
             return;
         }
+        $pattern = $match_pattern
+            ? '/^' . \preg_quote($dir, '/') . '\/' . \preg_quote($filename, '/') . $match_pattern . \preg_quote($ext, '/') . '\z/'
+            : null;
         foreach ($files as $found_file) {
-            $pattern = '/' . \preg_quote($dir, '/') . '\/' . \preg_quote($filename, '/') . $match_pattern . \preg_quote($ext, '/') . '/';
-            $match = \preg_match($pattern, $found_file);
-            if (!$match_pattern || $match) {
+            if ($pattern === null || \preg_match($pattern, $found_file)) {
                 \unlink($found_file);
             }
         }
@@ -405,6 +448,9 @@ class ImageHelper
 
     /**
      * Determines the filepath where a given external file will be stored.
+     *
+     * The file name is sanitized with `sanitize_file_name()`, like WordPress does when it stores
+     * the file.
      *
      * @param string  $file
      * @return string
@@ -436,9 +482,14 @@ class ImageHelper
 
         $ext = 'jpg';
         if (isset($path_parts['extension'])) {
-            $ext = $path_parts['extension'];
+            $ext = \strtolower($path_parts['extension']);
         }
-        return $dir . '/' . $basename . '.' . $ext;
+
+        /*
+         * WordPress sanitizes the file name when it stores the file. The location needs the same
+         * name, or the stored file is never found and the image is downloaded again every time.
+         */
+        return $dir . '/' . \sanitize_file_name($basename . '.' . $ext);
     }
 
     /**
@@ -448,6 +499,9 @@ class ImageHelper
      * the folder that is used for your sideloaded images, you can use the
      * [`timber/sideload_image/subdir`](https://timber.github.io/docs/v2/hooks/filters/#timber/sideload_image/subdir)
      * filter. You can disable this behavior using the same filter.
+     *
+     * Only raster images are stored. When a downloaded file is not an image, an empty string is
+     * returned, and the URL is not downloaded again for an hour.
      *
      * @param string $file The URL to the original file.
      *
@@ -467,38 +521,109 @@ class ImageHelper
          */
         \add_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
 
-        $loc = self::get_sideloaded_file_loc($file);
-        if (\file_exists($loc)) {
-            $url = URLHelper::file_system_to_url($loc);
-
+        try {
+            return self::store_sideloaded_image((string) $file);
+        } finally {
             \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
-
-            return $url;
         }
+    }
+
+    /**
+     * Downloads an external image and stores it, while the upload folder is changed.
+     *
+     * @see ImageHelper::sideload_image()
+     *
+     * @param string $file The URL to the original file.
+     * @return string The URL to the downloaded file, or an empty string.
+     */
+    private static function store_sideloaded_image(string $file): string
+    {
+        $loc = self::get_sideloaded_file_loc($file);
+        $locinfo = PathHelper::pathinfo($loc);
+
+        /*
+         * Only images are sideloaded. Checking the extension first also skips files of other
+         * types that older versions stored, and avoids downloading a file that will be rejected.
+         */
+        if (!self::has_sideloadable_extension($locinfo['extension'] ?? '')) {
+            return '';
+        }
+
+        if (\file_exists($loc)) {
+            // Use the same upload directory URL as wp_upload_bits() does on a fresh download.
+            $upload = \wp_get_upload_dir();
+
+            return \trailingslashit($upload['url']) . \wp_basename($loc);
+        }
+
+        // Don't download a file again if it was not an image.
+        $rejected_key = 'timber_sideload_rejected_' . \md5($file);
+        if (false !== \get_transient($rejected_key)) {
+            return '';
+        }
+
         // Download file to temp location
         if (!\function_exists('download_url')) {
             require_once ABSPATH . '/wp-admin/includes/file.php';
         }
         $tmp = \download_url($file);
-        \preg_match('/[^\?]+\.(jpe?g|jpe|gif|png)\b/i', $file, $matches);
 
-        $file_array = [];
-        $file_array['tmp_name'] = $tmp;
         // If error storing temporarily, return empty string
         if (\is_wp_error($tmp)) {
-            \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
-
             return '';
         }
-        // do the validation and storage stuff
-        $locinfo = PathHelper::pathinfo($loc);
-        $file = \wp_upload_bits($locinfo['basename'], null, \file_get_contents($file_array['tmp_name']));
-        // delete tmp file
-        @\unlink($file_array['tmp_name']);
 
-        \remove_filter('upload_dir', [self::class, 'set_sideload_image_upload_dir']);
+        try {
+            // Only store images, whatever file types the current user is allowed to upload.
+            if (!self::is_sideloadable_image($tmp)) {
+                \set_transient($rejected_key, 1, HOUR_IN_SECONDS);
 
-        return $file['url'];
+                return '';
+            }
+
+            $upload = \wp_upload_bits($locinfo['basename'], null, \file_get_contents($tmp));
+        } finally {
+            @\unlink($tmp);
+        }
+
+        if (!empty($upload['error']) || empty($upload['url'])) {
+            return '';
+        }
+
+        return $upload['url'];
+    }
+
+    /**
+     * Checks whether a sideloaded file can be stored with the given extension.
+     *
+     * Only the extensions of raster images are accepted. SVG files are not, because they can
+     * contain scripts.
+     *
+     * @internal
+     *
+     * @param string $extension File extension, without the dot.
+     * @return bool
+     */
+    private static function has_sideloadable_extension(string $extension): bool
+    {
+        return \in_array(\strtolower($extension), self::SIDELOAD_EXTENSIONS, true);
+    }
+
+    /**
+     * Checks whether a downloaded file contains an image that can be sideloaded.
+     *
+     * The image type doesn't need to match the file extension. `wp_get_image_mime()` also detects
+     * formats that are not binary images, like XBM, which is plain text and can hide in an HTML or
+     * SVG document. Only binary image formats are accepted.
+     *
+     * @internal
+     *
+     * @param string $file Path to the downloaded file.
+     * @return bool
+     */
+    private static function is_sideloadable_image(string $file): bool
+    {
+        return \in_array(\wp_get_image_mime($file), self::SIDELOAD_MIME_TYPES, true);
     }
 
     /**
@@ -847,6 +972,11 @@ class ImageHelper
         if (URLHelper::is_external_content($src)) {
             $src = self::sideload_image($src);
             $external = true;
+
+            // The external file could not be downloaded or is not an image.
+            if ('' === $src) {
+                return '';
+            }
         }
 
         // break down URL into components
@@ -902,6 +1032,10 @@ class ImageHelper
         // if already exists...
         if (\file_exists($destination_path)) {
             if ($force || \filemtime($source_path) > \filemtime($destination_path)) {
+                // Never unlink the source image when an operation resolves back to itself (for example towebp on a .webp with $force = true).
+                if (self::is_same_file($source_path, $destination_path)) {
+                    return $new_url;
+                }
                 // Force operation - warning: will regenerate the image on every pageload, use for testing purposes only!
                 \unlink($destination_path);
             } else {
@@ -930,6 +1064,39 @@ class ImageHelper
         }
         // in case of error, we return source file itself
         return $src;
+    }
+
+    /**
+     * Checks whether two existing paths point to the same underlying file, including across casing differences.
+     *
+     * @param string $source_path      Path of the source image.
+     * @param string $destination_path Path of the generated image.
+     * @return bool Whether both paths point to the same file.
+     */
+    private static function is_same_file(string $source_path, string $destination_path): bool
+    {
+        if ($source_path === $destination_path) {
+            return true;
+        }
+        $source_stat = @\stat($source_path);
+        $destination_stat = @\stat($destination_path);
+        if (
+            $source_stat !== false
+            && $destination_stat !== false
+            && $source_stat['ino'] !== 0
+            && $destination_stat['ino'] !== 0
+        ) {
+            return $source_stat['ino'] === $destination_stat['ino']
+                && $source_stat['dev'] === $destination_stat['dev'];
+        }
+        $real_source = \realpath($source_path);
+        $real_destination = \realpath($destination_path);
+        if ($real_source === false || $real_destination === false) {
+            return false;
+        }
+        return \PHP_OS_FAMILY === 'Windows'
+            ? \strcasecmp($real_source, $real_destination) === 0
+            : $real_source === $real_destination;
     }
 
     //-- the below methods are just used for

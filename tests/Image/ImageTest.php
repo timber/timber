@@ -237,13 +237,10 @@ class ImageTest extends TimberAttachmentTestCase
         $this->assertNotEquals($native, $mine);
     }
 
-    #[Group('maybeSkipped')]
     public function testExternalImageResize()
     {
-        // Skip test if not connected to internet
-        if (!@\fsockopen('www.google.com', 80, $errno, $errstr, 3)) {
-            $this->markTestSkipped('Cannot test external images when not connected to internet');
-        }
+        $this->fake_external_files();
+
         $data = [];
         $data['size'] = [
             'width' => 600,
@@ -1170,5 +1167,74 @@ class ImageTest extends TimberAttachmentTestCase
         $this->assertNotNull($image, 'Timber::get_image() returned null for SVG attachment');
         $this->assertSame(23, $image->width());
         $this->assertSame(20, $image->height());
+    }
+
+    public function testForceSameFormatConversionKeepsSourceFile()
+    {
+        $webp = $this->copyImageToUploads('mountains.webp');
+        $webp_url = URLHelper::file_system_to_url($webp);
+        $webp_size = \filesize($webp);
+
+        $this->assertSame($webp_url, ImageHelper::img_to_webp($webp_url, 80, true));
+        $this->assertFileExists($webp);
+        $this->assertSame($webp_size, \filesize($webp));
+
+        $jpg = $this->copyImageToUploads('arch.jpg');
+        $jpg_url = URLHelper::file_system_to_url($jpg);
+        $jpg_size = \filesize($jpg);
+
+        $this->assertSame($jpg_url, ImageHelper::img_to_jpg($jpg_url, '#FFFFFF', true));
+        $this->assertFileExists($jpg);
+        $this->assertSame($jpg_size, \filesize($jpg));
+    }
+
+    public function testDeleteGeneratedFilesUsesExactAnchoredPatterns()
+    {
+        $upload_dir = \wp_upload_dir();
+        $dir = $upload_dir['path'] . '/timber-cleanup-' . \uniqid();
+        \wp_mkdir_p($dir);
+
+        $should_delete = [
+            'photo-100x100-c-default.jpg',
+            'photo-300x100-c-top-center.jpg',
+            'photo-300x100-c-bottom-center.jpg',
+            'photo-lbox-100x100-fff.jpg',
+            'photo-tojpg.jpg',
+            'photo-tojpg-100x100-c-default.jpg',
+            'photo-tojpg-100x100-c-top-center.jpg',
+        ];
+        $should_keep = [
+            'photo.jpg',
+            'photo-100x100-c-default.jpg.bak',
+            'photo-100x100-c-default-backup.jpg',
+            'photo-100x100-c-defaultXjpg',
+            'photo-lbox-100x100-fff.jpg.keep',
+            'photo-lbox-100x100-fffXjpg',
+            'photo-tojpg.png',
+            'photo-tojpg-2.png',
+        ];
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            $should_keep[] = "photo-100x100-c-default.jpg\n";
+        }
+
+        try {
+            foreach ([...$should_delete, ...$should_keep] as $file) {
+                \file_put_contents($dir . '/' . $file, 'x');
+            }
+
+            ImageHelper::delete_generated_files($dir . '/photo.jpg');
+
+            foreach ($should_delete as $file) {
+                $this->assertFileDoesNotExist($dir . '/' . $file);
+            }
+            foreach ($should_keep as $file) {
+                $this->assertFileExists($dir . '/' . $file);
+            }
+        } finally {
+            foreach ([...$should_delete, ...$should_keep] as $file) {
+                @\unlink($dir . '/' . $file);
+            }
+            @\rmdir($dir);
+        }
     }
 }

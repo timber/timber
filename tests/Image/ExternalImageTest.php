@@ -2,6 +2,7 @@
 
 namespace Timber\Tests\Image;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Timber\ImageHelper;
 use Timber\Tests\TimberAttachmentTestCase;
@@ -62,23 +63,6 @@ class ExternalImageTest extends TimberAttachmentTestCase
         $this->assertSame($image, '');
     }
 
-    public function delete_existing_sideloaded_image($file)
-    {
-        // @see \Timber\ImageHelper::sideload_image()
-        // Array callable (not first-class callable syntax): remove_filter() only
-        // matches the exact hook identity, and each `ClassName::method(...)` call
-        // creates a distinct Closure that would never match on removal.
-        \add_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
-
-        $file_loc = ImageHelper::get_sideloaded_file_loc($file);
-
-        if (\file_exists($file_loc)) {
-            \unlink($file_loc);
-        }
-
-        \remove_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
-    }
-
     public function testExternalImageWithInvalidUrl()
     {
         $image = Timber::get_external_image(78);
@@ -124,6 +108,31 @@ class ExternalImageTest extends TimberAttachmentTestCase
         );
     }
 
+    public static function modernImageFormatProvider()
+    {
+        return [
+            'webp' => ['mountains.webp', 320, 214],
+            'avif' => ['eastern.avif', 250, 133],
+        ];
+    }
+
+    #[DataProvider('modernImageFormatProvider')]
+    public function testExternalImageWithRelativePathToModernFormat($filename, $width, $height)
+    {
+        $dest = self::copy_image_to_stylesheet('assets/images', $filename);
+        $this->addFile($dest);
+
+        $image = Timber::get_external_image('/wp-content/themes/timber-test-theme/assets/images/' . $filename);
+
+        $this->assertSame(
+            'http://example.org/wp-content/themes/timber-test-theme/assets/images/' . $filename,
+            $image->src()
+        );
+        $this->assertSame($dest, $image->file_loc());
+        $this->assertSame($width, $image->width());
+        $this->assertSame($height, $image->height());
+    }
+
     public function testExternalImageWithUrl()
     {
         $dest = self::copy_image_to_stylesheet('assets/images');
@@ -142,6 +151,8 @@ class ExternalImageTest extends TimberAttachmentTestCase
 
     public function testExternalImageWithExternalUrl()
     {
+        $this->fake_external_files();
+
         $filename = 'acGwPDj4_400x400';
         $image = Timber::get_external_image(
             'https://pbs.twimg.com/profile_images/768086933310476288/' . $filename . '.jpg'
@@ -155,9 +166,10 @@ class ExternalImageTest extends TimberAttachmentTestCase
 
     public function testExternalImageWithExternalUrlAndNoImageExtension()
     {
-        $file = 'https://placehold.co/600x400';
-        $filename = \basename(ImageHelper::get_sideloaded_file_loc($file));
-        $this->delete_existing_sideloaded_image($file);
+        $this->fake_external_files();
+
+        $file = 'https://placehold.co/600x400/png';
+        $filename = \basename($this->delete_sideloaded_file($file));
 
         $image = Timber::get_external_image($file);
 

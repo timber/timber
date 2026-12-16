@@ -42,16 +42,16 @@ use WP_User;
  */
 class Timber
 {
-    public const VERSION = '2.5.1'; // x-release-please-version
+    public const VERSION = '2.6.0'; // x-release-please-version
 
     /**
      * Minimum WordPress version Timber is tested against.
      *
      * Use the same shape WordPress reports for its own version: a major release is
-     * `6.8` (not `6.8.0`). version_compare() treats a missing segment as lower than an
-     * explicit `.0`, so `6.8.0` would wrongly flag a site running the `6.8` release.
+     * `7.0` (not `7.0.0`). version_compare() treats a missing segment as lower than an
+     * explicit `.0`, so `7.0.0` would wrongly flag a site running the `7.0` release.
      */
-    public const MINIMUM_WP_VERSION = '6.8';
+    public const MINIMUM_WP_VERSION = '7.0';
 
     /**
      * @deprecated 2.5.0 Use {@see Timber::VERSION} instead.
@@ -200,6 +200,18 @@ class Timber
         // ⚠️ Don't filter imported data if the current post ID is not the preview post ID.
         // You might alter every `Timber::get_post()`!
         if ($current_post_id !== $preview_post_id) {
+            return $data;
+        }
+
+        if (
+            !isset($_GET['preview_nonce'])
+            || !\is_string($_GET['preview_nonce'])
+            || !\wp_verify_nonce($_GET['preview_nonce'], 'post_preview_' . $preview_post_id)
+        ) {
+            return $data;
+        }
+
+        if (!\current_user_can('edit_post', $preview_post_id)) {
             return $data;
         }
 
@@ -507,6 +519,10 @@ class Timber
     /**
      * Gets a post by title or slug.
      *
+     * Both lookups use `WP_Query`, so they only find posts that the current user can see, unless you
+     * pass the `post_status` argument, and its filters, like `pre_get_posts`, apply. Like with
+     * `get_posts()`, the default status for attachments is `inherit`.
+     *
      * @api
      * @since 2.0.0
      * @example
@@ -524,76 +540,84 @@ class Timber
      *                                   case-sensitive, because the `=` comparison is used in
      *                                   MySQL.
      * @param array        $args {
-     *     Optional. An array of arguments to configure what is returned.
+     *     Optional. An array of arguments to configure what is returned. Other arguments, like
+     *     `post_status`, are passed to `WP_Query`.
      *
-     * 	   @type string|array     $post_type   Optional. What WordPress post type to limit the
-     *                                         results to. Defaults to 'any'
-     *     @type string           $order_by    Optional. The field to sort by. Defaults to
-     *                                         'post_date'
-     *     @type string           $order       Optional. The sort to apply. Defaults to ASC
+     *     @type string|array     $post_type   Optional. What WordPress post type to limit the
+     *                                         results to. Defaults to 'any', which means the post
+     *                                         types that are not excluded from search.
+     *     @type string           $order_by    Optional. The field to sort by, like `post_date`,
+     *                                         `post_modified`, `post_title`, `menu_order` or
+     *                                         `ID`. Defaults to 'post_date'
+     *     @type string           $order       Optional. The sort to apply, `ASC` or `DESC`.
+     *                                         Defaults to 'ASC'
      *
      * }
      *
      * @return Post|null A Timber post or `null` if no post could be found. If multiple
      *                           posts with the same slug or title were found, it will select the
-     *                           post with the oldest date.
+     *                           first post in the sort order, which is the post with the oldest
+     *                           date by default.
      */
     public static function get_post_by($type, $search_value, $args = [])
     {
-        $post_id = false;
+        $search_value = \is_scalar($search_value) ? \trim((string) $search_value) : '';
+
+        // WP_Query ignores an empty slug or title, and would return any post.
+        if ('slug' === $type && '' !== \sanitize_title_for_query($search_value)) {
+            /*
+             * Unlike `name`, `post_name__in` doesn't make the query singular. WP_Query doesn't check
+             * the status of posts in singular queries that only return IDs.
+             */
+            $search = [
+                'name' => '',
+                'post_name__in' => [$search_value],
+            ];
+        } elseif ('title' === $type && '' !== $search_value) {
+            // WP_Query removes slashes from the title.
+            $search = [
+                'title' => \wp_slash($search_value),
+            ];
+        } else {
+            return null;
+        }
+
         $args = \wp_parse_args($args, [
             'post_type' => 'any',
             'order_by' => 'post_date',
             'order' => 'ASC',
         ]);
-        if ('slug' === $type) {
-            $args = \wp_parse_args($args, [
-                'name' => $search_value,
-                'fields' => 'ids',
-            ]);
-            $query = new WP_Query($args);
 
-            if ($query->post_count < 1) {
+        if (\is_array($args['post_type'])) {
+            $args['post_type'] = \array_values(\array_filter($args['post_type'], \is_string(...)));
+
+            if ([] === $args['post_type']) {
                 return null;
             }
-
-            $posts = $query->get_posts();
-            $post_id = \array_shift($posts);
-        } elseif ('title' === $type) {
-            /**
-             * The following section is inspired by post_exists() as well as get_page_by_title().
-             *
-             * These two functions always return the post with lowest ID. However, we want the post
-             * with oldest post date.
-             *
-             * @see \post_exists()
-             * @see \get_page_by_title()
-             */
-            global $wpdb;
-
-            $sql = "SELECT ID FROM $wpdb->posts WHERE post_title = %s";
-            $query_args = [$search_value];
-            if (\is_array($args['post_type'])) {
-                $post_type = \esc_sql($args['post_type']);
-                $post_type_in_string = "'" . \implode("','", $args['post_type']) . "'";
-
-                $sql .= " AND post_type IN ($post_type_in_string)";
-            } elseif ('any' !== $args['post_type']) {
-                $sql .= ' AND post_type = %s';
-                $query_args[] = $args['post_type'];
-            }
-
-            // Always return the oldest post first.
-            $sql .= ' ORDER BY post_date ASC';
-
-            $post_id = $wpdb->get_var($wpdb->prepare($sql, $query_args));
         }
 
-        if (!$post_id) {
+        // Attachments have their own status, like with get_posts().
+        if (empty($args['post_status']) && ['attachment'] === (array) $args['post_type']) {
+            $args['post_status'] = 'inherit';
+        }
+
+        $query = new WP_Query([
+            ...\wp_parse_args($args, [
+                'orderby' => $args['order_by'],
+                'posts_per_page' => 1,
+                'ignore_sticky_posts' => true,
+                'no_found_rows' => true,
+            ]),
+            // Arguments that must not be changed.
+            ...$search,
+            'fields' => 'ids',
+        ]);
+
+        if ([] === $query->posts) {
             return null;
         }
 
-        return self::get_post($post_id);
+        return self::get_post(\reset($query->posts));
     }
 
     /**
@@ -751,9 +775,11 @@ class Timber
      * @param string|array $args    A string or array identifying the taxonomy or
      *                              `WP_Term_Query` args. Numeric strings are treated as term IDs;
      *                              non-numeric strings are treated as taxonomy names. Numeric
-     *                              arrays are treated as a list a of term identifiers; associative
-     *                              arrays are treated as args for `WP_Term_Query::__construct()`
-     *                              and accept any valid parameters to that constructor.
+     *                              arrays containing only strings are treated as a list of taxonomy
+     *                              names; other numeric arrays are treated as a list of term
+     *                              identifiers (IDs or term objects); associative arrays are treated
+     *                              as args for `WP_Term_Query::__construct()` and accept any valid
+     *                              parameters to that constructor.
      *                              Default `null`, which will get terms from all queryable
      *                              taxonomies.
      * @param array        $options {
@@ -781,12 +807,22 @@ class Timber
      * Gets a term.
      *
      * @api
-     * @param int|WP_Term $term A WP_Term or term_id
-     * @return Term|null
+     * @param int|string|array|WP_Term|null $term A term ID, a WP_Term, or `WP_Term_Query` args
+     *                                           (any input accepted by `Timber::get_terms()`).
+     *                                           When several terms match, the first one is
+     *                                           returned. Default `null`, which uses the
+     *                                           currently queried term.
+     * @return Term|null The term, or `null` if no term matches.
      * @example
      * ```php
      * // Get a Term.
      * $tag = Timber::get_term( 123 );
+     *
+     * // Get a Term by slug.
+     * $district = Timber::get_term( [
+     *   'taxonomy' => 'district',
+     *   'slug'     => 'second-district',
+     * ] );
      * ```
      */
     public static function get_term($term = null)
@@ -806,7 +842,7 @@ class Timber
         $terms = $factory->from($term);
 
         if (\is_array($terms)) {
-            $terms = $terms[0];
+            $terms = $terms[0] ?? null;
         }
 
         return $terms;
@@ -1605,6 +1641,7 @@ class Timber
      * This function compiles a string with Twig variables and returns the output.
      * Please be aware that this function might cause a security risk if you pass untrusted data into this function.
      * If you want to minimize the risk, you could remove fn from the Timber function array. See https://timber.github.io/docs/v2/hooks/filters/#timber/twig/functions
+     * When the `timber/twig/environment/shared` filter is enabled, do that before the first compile: adding and removing the hook around a single call has no effect on the shared environment.
      *
      * @api
      * @example
@@ -1624,7 +1661,7 @@ class Timber
         $dummy_loader = new Loader();
         $twig = $dummy_loader->get_twig();
         $template = $twig->createTemplate($string);
-        return $template->render($data);
+        return Loader::render_twig($template, $data, null, $twig);
     }
 
     /**
@@ -1645,7 +1682,7 @@ class Timber
     {
         Helper::deprecated(
             'fetch',
-            'Timber::compile() (see https://timber.github.io/docs/v2/reference/timber/#compile for more information)',
+            'Timber::compile() (see https://timber.github.io/docs/v2/reference/timber-timber/#compile for more information)',
             '2.0.0'
         );
         $output = self::compile($filenames, $data, $expires, $cache_mode, true);

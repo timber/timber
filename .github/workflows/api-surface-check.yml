@@ -1,8 +1,8 @@
 name: API Surface Check
 
-# Minimal pull_request workflow whose only job is to fire workflow_run for the
-# api-surface-comment workflow (which has pull-requests:write even on fork PRs
-# and runs the actual analysis from trusted action code).
+# Analyzes the PR's public API surface with a read-only token and uploads the
+# result as an artifact. The comment is posted by the api-surface-comment
+# workflow (workflow_run), which never checks out or runs PR code.
 
 on:
   pull_request:
@@ -23,9 +23,11 @@ concurrency:
 permissions: {}
 
 jobs:
-  signal:
-    name: Trigger check
+  analyze:
+    name: Analyze API surface
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      - run: 'true'
+      - uses: composer/api-surface-check@09e3754365a4626daac35eef61d474a389961084 # 2.0.0

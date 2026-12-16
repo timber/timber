@@ -18,6 +18,11 @@ class CustomMenuItemClass extends MenuItem
 {
 }
 
+class TermWithPostName extends Term
+{
+    public $post_name = 'existing-term-slug';
+}
+
 #[Group('menus-api')]
 class MenuTest extends TimberIntegrationTestCase
 {
@@ -1002,6 +1007,63 @@ class MenuTest extends TimberIntegrationTestCase
         );
     }
 
+    public function testGetCurrentItemWithDepthAfterUnconstrainedCall()
+    {
+        $menu_arr = self::_createTestMenu();
+        $menu = Timber::get_menu($menu_arr['term_id']);
+
+        $parent = $menu->items[0];
+        $parent->current_item_ancestor = true;
+
+        $child = $parent->children[0];
+        $child->current_item_ancestor = true;
+
+        $grandchild = $child->children[1];
+        $grandchild->current = true;
+
+        // The unconstrained result is cached, but must not answer depth-limited calls.
+        $this->assertSame($grandchild->link(), $menu->current_item()->link());
+        $this->assertSame($parent->link(), $menu->current_top_level_item()->link());
+        $this->assertSame($child->link(), $menu->current_item(2)->link());
+        $this->assertSame($grandchild->link(), $menu->current_item(3)->link());
+        $this->assertSame($grandchild->link(), $menu->current_item()->link());
+        $this->assertSame($parent->link(), $menu->current_item(1)->link());
+    }
+
+    public function testGetCurrentItemWithDepthBeforeUnconstrainedCall()
+    {
+        $menu_arr = self::_createTestMenu();
+        $menu = Timber::get_menu($menu_arr['term_id']);
+
+        $parent = $menu->items[0];
+        $parent->current_item_ancestor = true;
+
+        $child = $parent->children[0];
+        $child->current_item_ancestor = true;
+
+        $grandchild = $child->children[1];
+        $grandchild->current = true;
+
+        // A depth-limited call must not fill the cache used by unconstrained calls.
+        $this->assertSame($child->link(), $menu->current_item(2)->link());
+        $this->assertSame($grandchild->link(), $menu->current_item()->link());
+        $this->assertSame($child->link(), $menu->current_item(2)->link());
+    }
+
+    public function testGetCurrentItemWithDepthWithoutCurrentItem()
+    {
+        // Set REQUEST_URI to a non-matching URL so WordPress doesn't auto-mark any item as current
+        $_SERVER['REQUEST_URI'] = '/non-existent-test-page';
+
+        $menu_arr = self::_createTestMenu();
+        $menu = Timber::get_menu($menu_arr['term_id']);
+
+        $this->assertFalse($menu->current_item());
+        $this->assertFalse($menu->current_top_level_item());
+        $this->assertFalse($menu->current_item(2));
+        $this->assertFalse($menu->current_item());
+    }
+
     public function testGetCurrentTopLevelItem()
     {
         $menu_arr = self::_createTestMenu();
@@ -1152,6 +1214,45 @@ class MenuTest extends TimberIntegrationTestCase
         $this->assertInstanceOf(Post::class, $menu->items[0]->master_object());
         $this->assertInstanceOf(Term::class, $menu->items[7]->master_object());
         $this->assertInstanceOf(WP_Post_Type::class, $menu->items[8]->master_object());
+    }
+
+    public function testSlugOfPostTypeArchiveItemIsItsOwnPostName()
+    {
+        $archive_item = Timber::get_menu(self::_createTestMenu()['term_id'])->items[8];
+
+        $this->assertSame((string) $archive_item->ID, $archive_item->slug());
+    }
+
+    public function testSlugOfPostTypeArchiveItemIsPostNameOfPostType()
+    {
+        $menu_id = self::_createTestMenu()['term_id'];
+        \register_post_type('dummy-post-type', [
+            'has_archive' => true,
+            'post_name' => 'dummy-archive',
+        ]);
+
+        $this->assertSame('dummy-archive', Timber::get_menu($menu_id)->items[8]->slug());
+    }
+
+    public function testSlugOfTermItemIsPostNameTermMetaOrItsOwnPostName()
+    {
+        $term_item = Timber::get_menu(self::_createTestMenu()['term_id'])->items[7];
+
+        $this->assertSame((string) $term_item->ID, $term_item->slug());
+
+        \update_term_meta($term_item->object_id, 'post_name', 'from-term-meta');
+
+        $this->assertSame('from-term-meta', $term_item->slug());
+    }
+
+    public function testSlugOfTermItemIsPostNamePropertyOfTermClass()
+    {
+        $this->add_filter_temporarily('timber/term/classmap', fn ($classmap) => \array_merge($classmap, [
+            'category' => TermWithPostName::class,
+        ]));
+        $menu = Timber::get_menu(self::_createTestMenu()['term_id']);
+
+        $this->assertSame('existing-term-slug', $menu->items[7]->slug());
     }
 
     public function testMenuWalker()

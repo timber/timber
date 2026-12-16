@@ -192,7 +192,7 @@ Timber offers two implementations of `PostCollectionInterface`: the `Timber\Post
 - calling `$user->posts()` on a `Timber\User` object
 - calling `$post->children()` on a `Timber\Post` object
 
-The `Timber\PostQuery` class contains some optimization for tight integration with The Loop, including support for advanced [pagination](../pagination). To get a `Pagination` object you can use for rendering a pagination navigation component, call `$post_query->pagination()`.
+The `Timber\PostQuery` class contains some optimization for tight integration with The Loop, including support for advanced [pagination](/docs/v2/guides/pagination/). To get a `Pagination` object you can use for rendering a pagination navigation component, call `$post_query->pagination()`.
 
 ### The fallback case: PostArrayObject
 

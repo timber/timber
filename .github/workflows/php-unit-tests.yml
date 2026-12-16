@@ -40,15 +40,15 @@ jobs:
     permissions:
       contents: read
     outputs:
-      versions: ${{ steps.versions.outputs.version }}
+      versions: ${{ steps.php-matrix.outputs.versions }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          sparse-checkout: composer.json
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-      - id: versions
-        uses: WyriHaximus/github-action-composer-php-versions-in-range@b1da538007a030a09a7d257bd3881829a3544882 # v2.1.0
-        with:
-          upcomingReleases: true
+      - id: php-matrix
+        uses: typisttech/php-matrix-action@83fa932e54268a4b7644859f55c6c1679078007a # v4.0.1
 
   # =============================================================================
   # Compatibility tests: PHP versions x WP versions
@@ -68,27 +68,44 @@ jobs:
         dependency-version: ['highest', 'lowest']
         experimental: [false]
         coverage: [false]
+        twig-yield: [false]
         include:
           # Oldest supported WP with lowest deps
-          - php: '8.2'
-            wp: '6.8'
+          - php: '8.3'
+            wp: '7.0'
             dependency-version: 'lowest'
             experimental: false
             coverage: false
-          # Coverage: PHP 8.2, WP latest, highest deps
-          - php: '8.2'
+          # Coverage: PHP 8.3, WP latest, highest deps
+          - php: '8.3'
             wp: 'latest'
             dependency-version: 'highest'
             experimental: false
             coverage: true
+          # Twig's yield mode, the only rendering mode in Twig 4
+          - php: '8.3'
+            wp: 'latest'
+            dependency-version: 'highest'
+            experimental: false
+            coverage: false
+            twig-yield: true
           # Trunk (experimental)
-          - php: '8.5'
+          - php: '8.6'
             wp: 'trunk'
             dependency-version: 'highest'
             experimental: true
             coverage: false
+          # Next PHP release (experimental)
+          - php: '8.7'
+            wp: 'latest'
+            dependency-version: 'highest'
+            experimental: true
+            coverage: false
 
-    name: PHP ${{ matrix.php }} | WP ${{ matrix.wp }} | ${{ matrix.dependency-version }}${{ matrix.coverage && ' | coverage' || '' }}
+    name: PHP ${{ matrix.php }} | WP ${{ matrix.wp }} | ${{ matrix.dependency-version }}${{ matrix.coverage && ' | coverage' || '' }}${{ matrix.twig-yield && ' | Twig use_yield' || '' }}
+
+    env:
+      TIMBER_TWIG_USE_YIELD: ${{ matrix.twig-yield && '1' || '0' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,7 +113,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           coverage: ${{ matrix.coverage && 'pcov' || 'none' }}
@@ -115,9 +132,12 @@ jobs:
       - uses: ramsey/composer-install@26d8a556604053a9612623447203a691f406fbe6 # v4
         with:
           dependency-versions: ${{ matrix.dependency-version }}
+          # Some dev dependencies cap PHP at the latest release, so ignore upper bounds when
+          # running on an unreleased PHP.
+          composer-options: ${{ matrix.experimental && '--ignore-platform-req=php+' || '' }}
 
-      # PHP 8.5: Collision and curl have deprecations we can't fix
-      - name: Disable failOnDeprecation for PHP 8.5
+      # Experimental jobs: dependencies have deprecations on new PHP versions we can't fix
+      - name: Disable failOnDeprecation for experimental jobs
         if: matrix.experimental
         run: sed -i 's/failOnDeprecation="true"/failOnDeprecation="false"/' phpunit.xml
 

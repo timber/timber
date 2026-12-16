@@ -3,6 +3,7 @@
 namespace Timber\Tests;
 
 use Mantle\Testkit\Integration_Test_Case;
+use Timber\ImageHelper;
 use Timber\Tests\Support\Concerns\InteractsWithState;
 use Timber\Timber;
 
@@ -138,6 +139,75 @@ abstract class TimberIntegrationTestCase extends Integration_Test_Case
         $this->temporary_hook_removals[] = function () use ($filter, $callback, $pri, $count) {
             \remove_filter($filter, $callback, $pri, $count);
         };
+    }
+
+    /**
+     * Fakes the download of external files, so tests don't depend on other servers.
+     *
+     * Without content, every URL serves an image from the fixtures folder with the same
+     * extension as the URL, or a PNG image when the URL has no other image extension.
+     *
+     * @param string|null $content Content to serve for every URL.
+     * @return object An object whose `count` property counts the downloads.
+     */
+    protected function fake_external_files(?string $content = null): object
+    {
+        $requests = (object) [
+            'count' => 0,
+        ];
+
+        $this->add_filter_temporarily('pre_http_request', function ($response, $args, $url) use ($content, $requests) {
+            // Only fake downloads to a file, like download_url() does, from a valid URL.
+            if (empty($args['filename']) || !\in_array(\parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
+                return $response;
+            }
+
+            ++$requests->count;
+
+            if (null === $content) {
+                $fixtures = [
+                    'jpg' => 'cardinals.jpg',
+                    'jpeg' => 'cardinals.jpg',
+                    'gif' => 'loading.gif',
+                    'webp' => 'mountains.webp',
+                ];
+                $extension = \strtolower(\pathinfo((string) \parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+                $fixture = $fixtures[$extension] ?? 'flag.png';
+
+                \copy(__DIR__ . '/Fixtures/assets/' . $fixture, $args['filename']);
+            } else {
+                \file_put_contents($args['filename'], $content);
+            }
+
+            return [
+                'headers' => [],
+                'body' => '',
+                'response' => [
+                    'code' => 200,
+                    'message' => 'OK',
+                ],
+                'cookies' => [],
+                'filename' => $args['filename'],
+            ];
+        }, 10, 3);
+
+        return $requests;
+    }
+
+    /**
+     * Deletes the file stored for a sideloaded URL, if any, and returns its location.
+     */
+    protected function delete_sideloaded_file(string $url): string
+    {
+        \add_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
+        $loc = ImageHelper::get_sideloaded_file_loc($url);
+        \remove_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
+
+        if (\file_exists($loc)) {
+            \unlink($loc);
+        }
+
+        return $loc;
     }
 
     /**
