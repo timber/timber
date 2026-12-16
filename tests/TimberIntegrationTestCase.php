@@ -3,6 +3,7 @@
 namespace Timber\Tests;
 
 use Mantle\Testkit\Integration_Test_Case;
+use Timber\ImageHelper;
 use Timber\Tests\Support\Concerns\InteractsWithState;
 use Timber\Timber;
 
@@ -16,10 +17,10 @@ abstract class TimberIntegrationTestCase extends Integration_Test_Case
     private $temporary_hook_removals = [];
 
     /**
-     * Files copied into the uploads directory by copyImageToUploads(). These have no
-     * attachment, so Mantle never deletes them; without explicit cleanup they leak into
-     * later tests, where wp_upload_bits() then uniquifies colliding filenames (arch.jpg
-     * becomes arch-1.jpg) and breaks tests that assert on exact upload paths.
+     * Files put into the uploads directory by copyImageToUploads() and writeFileToUploads().
+     * These have no attachment, so Mantle never deletes them; without explicit cleanup they
+     * leak into later tests, where wp_upload_bits() then uniquifies colliding filenames
+     * (arch.jpg becomes arch-1.jpg) and breaks tests that assert on exact upload paths.
      */
     private array $copied_upload_files = [];
 
@@ -141,6 +142,75 @@ abstract class TimberIntegrationTestCase extends Integration_Test_Case
     }
 
     /**
+     * Fakes the download of external files, so tests don't depend on other servers.
+     *
+     * Without content, every URL serves an image from the fixtures folder with the same
+     * extension as the URL, or a PNG image when the URL has no other image extension.
+     *
+     * @param string|null $content Content to serve for every URL.
+     * @return object An object whose `count` property counts the downloads.
+     */
+    protected function fake_external_files(?string $content = null): object
+    {
+        $requests = (object) [
+            'count' => 0,
+        ];
+
+        $this->add_filter_temporarily('pre_http_request', function ($response, $args, $url) use ($content, $requests) {
+            // Only fake downloads to a file, like download_url() does, from a valid URL.
+            if (empty($args['filename']) || !\in_array(\parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
+                return $response;
+            }
+
+            ++$requests->count;
+
+            if (null === $content) {
+                $fixtures = [
+                    'jpg' => 'cardinals.jpg',
+                    'jpeg' => 'cardinals.jpg',
+                    'gif' => 'loading.gif',
+                    'webp' => 'mountains.webp',
+                ];
+                $extension = \strtolower(\pathinfo((string) \parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+                $fixture = $fixtures[$extension] ?? 'flag.png';
+
+                \copy(__DIR__ . '/Fixtures/assets/' . $fixture, $args['filename']);
+            } else {
+                \file_put_contents($args['filename'], $content);
+            }
+
+            return [
+                'headers' => [],
+                'body' => '',
+                'response' => [
+                    'code' => 200,
+                    'message' => 'OK',
+                ],
+                'cookies' => [],
+                'filename' => $args['filename'],
+            ];
+        }, 10, 3);
+
+        return $requests;
+    }
+
+    /**
+     * Deletes the file stored for a sideloaded URL, if any, and returns its location.
+     */
+    protected function delete_sideloaded_file(string $url): string
+    {
+        \add_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
+        $loc = ImageHelper::get_sideloaded_file_loc($url);
+        \remove_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']);
+
+        if (\file_exists($loc)) {
+            \unlink($loc);
+        }
+
+        return $loc;
+    }
+
+    /**
      * Same as remove_filter(), but re-adds the filter during set_up().
      */
     protected function remove_filter_temporarily(string $filter, callable $callback, int $pri = 10, int $count = 1)
@@ -254,20 +324,52 @@ abstract class TimberIntegrationTestCase extends Integration_Test_Case
      */
     protected function copyImageToUploads(string $file = 'arch.jpg', ?string $destName = null): string
     {
-        $upload_dir = \wp_get_upload_dir();
-        $destName ??= $file;
-        $destination = $upload_dir['path'] . '/' . $destName;
-
-        // Ensure the upload directory exists
-        if (!\is_dir($upload_dir['path'])) {
-            \wp_mkdir_p($upload_dir['path']);
-        }
+        $destination = $this->getUploadsPath($destName ?? $file);
 
         \copy($this->getFixtureAsset($file), $destination);
 
         $this->copied_upload_files[] = $destination;
 
         return $destination;
+    }
+
+    /**
+     * Write a file with the given contents into the uploads directory without creating an
+     * attachment.
+     *
+     * Use this for tests that need a file with specific contents (not a fixture).
+     *
+     * @param string $name Destination filename
+     * @param string $contents File contents
+     * @return string Full path to written file
+     */
+    protected function writeFileToUploads(string $name, string $contents): string
+    {
+        $destination = $this->getUploadsPath($name);
+
+        \file_put_contents($destination, $contents);
+
+        $this->copied_upload_files[] = $destination;
+
+        return $destination;
+    }
+
+    /**
+     * Get the full path for a file in the current uploads directory, creating the directory
+     * if it doesn't exist yet.
+     *
+     * @param string $name Filename
+     * @return string Full path
+     */
+    private function getUploadsPath(string $name): string
+    {
+        $upload_dir = \wp_get_upload_dir();
+
+        if (!\is_dir($upload_dir['path'])) {
+            \wp_mkdir_p($upload_dir['path']);
+        }
+
+        return $upload_dir['path'] . '/' . $name;
     }
 
     /**

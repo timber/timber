@@ -72,7 +72,7 @@ First, the `should_init()` method tells Timber to initialize this integration (i
 
 Second, `init()` extends Timber’s core logic, in this case the `timber/post/pre_meta` hook, which is called internally in `Timber\Post` _before_ the core WordPress function `get_post_meta()` is called. This ensures that Timber will always prefer ACF’s behavior over the normal WP way.
 
-There are many [actions](/docs/v2/hooks/actions) and [filters](/docs/v2/hooks/filters) to hook into: For your integration, find the ones you need to override and call them from your `init()` method.
+There are many [actions](https://timber.github.io/docs/v2/hooks/actions/) and [filters](https://timber.github.io/docs/v2/hooks/filters/) to hook into: For your integration, find the ones you need to override and call them from your `init()` method.
 
 Note this is the _simplified_ version, favoring brevity over completeness. The actual ACF integration has to handle more than this.
 

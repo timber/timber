@@ -9,7 +9,7 @@ class KeyGenerator
      */
     public function generateKey(mixed $value)
     {
-        if (\is_a($value, 'Timber\Cache\TimberKeyGeneratorInterface')) {
+        if ($value instanceof TimberKeyGeneratorInterface) {
             return $value->_get_cache_key();
         }
 

@@ -5,10 +5,12 @@ namespace Timber\Tests\Image;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use Timber\ImageHelper;
 use Timber\Tests\TimberAttachmentTestCase;
 use Timber\Timber;
 use Timber\URLHelper;
+use WP_Error;
 
 #[Group('called-post-constructor')]
 #[Group('image')]
@@ -27,15 +29,6 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
         if (\file_exists($img_dir)) {
             \exec(\sprintf("rm -rf %s", \escapeshellarg($img_dir)));
-        }
-
-        $uploads = \wp_upload_dir();
-        $files = \glob($uploads['basedir'] . \date('/Y/m/') . '*');
-
-        foreach ($files as $file) {
-            if (\is_file($file)) {
-                \unlink($file);
-            }
         }
 
         \switch_theme('default');
@@ -248,6 +241,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolder()
     {
+        $this->fake_external_files();
+
         $filename = 'acGwPDj4_400x400';
         $url = ImageHelper::sideload_image(
             'https://pbs.twimg.com/profile_images/768086933310476288/' . $filename . '.jpg'
@@ -260,6 +255,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolderChanged()
     {
+        $this->fake_external_files();
+
         $this->add_filter_temporarily('timber/sideload_image/subdir', fn ($subdir) => 'external');
 
         $filename = 'acGwPDj4_400x400';
@@ -274,6 +271,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolderEmpty()
     {
+        $this->fake_external_files();
+
         $this->add_filter_temporarily('timber/sideload_image/subdir', fn ($subdir) => '');
 
         $filename = 'acGwPDj4_400x400';
@@ -289,6 +288,8 @@ class ImageHelperTest extends TimberAttachmentTestCase
 
     public function testSideloadImageFolderFalse()
     {
+        $this->fake_external_files();
+
         $this->add_filter_temporarily('timber/sideload_image/subdir', '__return_false');
 
         $filename = 'acGwPDj4_400x400';
@@ -302,11 +303,52 @@ class ImageHelperTest extends TimberAttachmentTestCase
         $this->assertEquals($upload_dir['url'], $base_url);
     }
 
+    public function testSideloadImageCacheUsesUploadsUrl()
+    {
+        $source = 'https://example.com/' . \wp_generate_uuid4() . '.jpg';
+        $filename = \md5($source) . '.jpg';
+        $path = \wp_get_upload_dir()['basedir'] . '/external/' . $filename;
+
+        $this->add_filter_temporarily('home_url', static fn ($url) => 'https://example.org/en' . \wp_parse_url($url, PHP_URL_PATH));
+        $this->add_filter_temporarily('upload_dir', static function ($uploads) {
+            $uploads['baseurl'] = 'https://media.example.org/uploads';
+            $uploads['url'] = $uploads['baseurl'] . $uploads['subdir'];
+            return $uploads;
+        });
+        $downloads = 0;
+        $fixture = $this->getFixtureAsset('arch.jpg');
+        $this->add_filter_temporarily('pre_http_request', static function ($response, $args, $url) use ($source, $fixture, &$downloads) {
+            if ($url !== $source) {
+                return $response;
+            }
+
+            $downloads++;
+            \copy($fixture, $args['filename']);
+            return [
+                'headers' => [],
+                'response' => [
+                    'code' => 200,
+                ],
+            ];
+        }, 10, 3);
+
+        try {
+            $downloaded_url = ImageHelper::sideload_image($source);
+            $this->assertSame('https://media.example.org/uploads/external/' . $filename, $downloaded_url);
+            $this->assertSame($downloaded_url, ImageHelper::sideload_image($source));
+            $this->assertSame(1, $downloads);
+        } finally {
+            \wp_delete_file($path);
+        }
+    }
+
     public function testDeleteSideloadedFile()
     {
+        $this->fake_external_files();
+
         $filename = 'acGwPDj4_400x400';
         $img = ImageHelper::sideload_image('https://pbs.twimg.com/profile_images/768086933310476288/' . $filename . '.jpg');
-        $files = \scandir('/tmp');
+        $files = \scandir(\get_temp_dir());
         $matches = false;
         foreach ($files as $file) {
             $substr = \substr($file, 0, \strlen($filename));
@@ -315,6 +357,170 @@ class ImageHelperTest extends TimberAttachmentTestCase
             }
         }
         $this->assertFalse($matches);
+    }
+
+    #[DataProvider('nonImageExternalFileData')]
+    public function testSideloadImageRejectsNonImageFiles($url, $content)
+    {
+        // Administrators may upload HTML and JavaScript files on a single site.
+        \wp_set_current_user(static::factory()->user->create([
+            'role' => 'administrator',
+        ]));
+        $this->fake_external_files($content);
+        $loc = $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertFileDoesNotExist($loc);
+    }
+
+    public static function nonImageExternalFileData()
+    {
+        return [
+            'html' => ['https://example.com/payload.html', '<!doctype html><script>alert(1)</script>'],
+            'javascript' => ['https://example.com/payload.js', 'alert(1);'],
+            'svg' => ['https://example.com/payload.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+            'text' => ['https://example.com/payload.txt', 'hello'],
+            'html with an image extension' => ['https://example.com/payload.jpg', '<!doctype html><script>alert(1)</script>'],
+            'html without an extension' => ['https://example.com/payload', '<!doctype html><script>alert(1)</script>'],
+            // PHP detects these as XBM images.
+            'html with xbm defines' => ['https://example.com/payload.jpg', "<!doctype html><script>alert(1)</script><!--\n#define a_width 1\n#define a_height 1\n-->"],
+            'svg with xbm defines' => ['https://example.com/payload.svg', "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"><!--\n#define a_width 1\n#define a_height 1\n--></svg>"],
+            'flash with an image extension' => ['https://example.com/payload.png', "FWS\x09\x00\x00\x00\x00\x78\x00\x05\x5f\x00\x00\x0f\xa0\x00\x00\x18\x01\x00"],
+            'image with an html extension' => ['https://example.com/payload.html', \file_get_contents(__DIR__ . '/../Fixtures/assets/flag.png')],
+            'image with a php extension' => ['https://example.com/payload.php', \file_get_contents(__DIR__ . '/../Fixtures/assets/flag.png')],
+        ];
+    }
+
+    public function testSideloadImageDoesNotDownloadFilesWithNonImageExtension()
+    {
+        $requests = $this->fake_external_files('<!doctype html><script>alert(1)</script>');
+
+        $this->assertSame('', ImageHelper::sideload_image('https://example.com/payload.html'));
+        $this->assertSame(0, $requests->count);
+    }
+
+    public function testSideloadImageIgnoresStoredFileWithNonImageExtension()
+    {
+        // A file stored by an earlier version.
+        $url = 'https://example.com/stored.html';
+        $loc = $this->delete_sideloaded_file($url);
+        \wp_mkdir_p(\dirname($loc));
+        \file_put_contents($loc, '<!doctype html><script>alert(1)</script>');
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+
+        \unlink($loc);
+    }
+
+    public function testSideloadImageWithUppercaseExtensionAndQueryString()
+    {
+        $url = 'https://example.com/cardinals.JPG?w=100';
+        $this->fake_external_files(\file_get_contents(__DIR__ . '/../Fixtures/assets/cardinals.jpg'));
+        $loc = $this->delete_sideloaded_file($url);
+
+        $sideloaded = ImageHelper::sideload_image($url);
+
+        $this->assertSame(\basename($loc), \basename($sideloaded));
+        $this->assertFileExists($loc);
+
+        $this->delete_sideloaded_file($url);
+    }
+
+    public function testSideloadImageKeepsImageWithOtherImageExtension()
+    {
+        $url = 'https://example.com/mountains.jpg';
+        $this->fake_external_files(\file_get_contents(__DIR__ . '/../Fixtures/assets/mountains.webp'));
+        $loc = $this->delete_sideloaded_file($url);
+
+        $sideloaded = ImageHelper::sideload_image($url);
+
+        $this->assertSame(\basename($loc), \basename($sideloaded));
+        $this->assertFileExists($loc);
+
+        $this->delete_sideloaded_file($url);
+    }
+
+    public function testResizeExternalNonImageFile()
+    {
+        $url = 'https://example.com/payload.html';
+        $this->fake_external_files('<!doctype html><script>alert(1)</script>');
+        $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::resize($url, 100, 100));
+    }
+
+    public function testSideloadImageDoesNotDownloadRejectedFileAgain()
+    {
+        $url = 'https://example.com/rejected.jpg';
+        $requests = $this->fake_external_files('<!doctype html><script>alert(1)</script>');
+        $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame(1, $requests->count);
+    }
+
+    public function testSideloadImageRetriesFailedDownload()
+    {
+        $url = 'https://example.com/unreachable.jpg';
+        $requests = (object) [
+            'count' => 0,
+        ];
+        $this->add_filter_temporarily('pre_http_request', function () use ($requests) {
+            ++$requests->count;
+            return new WP_Error('http_request_failed', 'Operation timed out');
+        });
+        $this->delete_sideloaded_file($url);
+
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame('', ImageHelper::sideload_image($url));
+        $this->assertSame(2, $requests->count);
+    }
+
+    public function testSideloadImageCleansUpWhenStoringFails()
+    {
+        $url = 'https://example.com/exception.jpg';
+        $this->fake_external_files();
+        $this->delete_sideloaded_file($url);
+
+        $tmp = null;
+        $this->add_filter_temporarily('pre_http_request', function ($response, $args) use (&$tmp) {
+            $tmp = $args['filename'];
+            return $response;
+        }, 20, 2);
+        $this->add_filter_temporarily('wp_upload_bits', function () {
+            throw new RuntimeException('Storing failed');
+        });
+
+        try {
+            ImageHelper::sideload_image($url);
+            $this->fail('The exception was not thrown.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Storing failed', $e->getMessage());
+        }
+
+        $this->assertFalse(\has_filter('upload_dir', [ImageHelper::class, 'set_sideload_image_upload_dir']));
+        $this->assertIsString($tmp);
+        $this->assertFileDoesNotExist($tmp);
+    }
+
+    public function testSideloadImageFindsStoredFileWithSanitizedName()
+    {
+        // Keep the original file name, which WordPress changes when it stores the file.
+        $this->add_filter_temporarily('timber/sideload_image/basename', fn ($basename, $path_parts) => $path_parts['filename'], 10, 2);
+        $url = 'https://example.com/photo.php.jpg';
+        $requests = $this->fake_external_files();
+        $loc = $this->delete_sideloaded_file($url);
+
+        $first = ImageHelper::sideload_image($url);
+        $second = ImageHelper::sideload_image($url);
+
+        $this->assertSame('photo.php_.jpg', \basename($loc));
+        $this->assertSame($first, $second);
+        $this->assertSame(\basename($loc), \basename($second));
+        $this->assertSame(1, $requests->count);
+
+        $this->delete_sideloaded_file($url);
     }
 
     #[DoesNotPerformAssertions]

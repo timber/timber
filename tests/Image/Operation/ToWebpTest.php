@@ -169,6 +169,8 @@ class ToWebpTest extends TimberIntegrationTestCase
 
     public function testSideloadedJPGToWEBP()
     {
+        $this->fake_external_files();
+
         $url = 'https://pbs.twimg.com/profile_images/768086933310476288/acGwPDj4_400x400.jpg';
         $sideloaded = Timber::compile_string('{{ file|towebp }}', [
             'file' => $url,
@@ -182,6 +184,8 @@ class ToWebpTest extends TimberIntegrationTestCase
 
     public function testSideloadedPNGToWEBP()
     {
+        $this->fake_external_files();
+
         $url = 'https://user-images.githubusercontent.com/2084481/31230351-116569a8-a9e4-11e7-8310-48b7f679892b.png';
         $sideloaded = Timber::compile_string('{{ file|towebp }}', [
             'file' => $url,

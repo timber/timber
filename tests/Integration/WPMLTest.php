@@ -4,8 +4,10 @@ namespace Timber\Tests\Integration;
 
 use Mantle\Testing\Attributes\PermalinkStructure;
 use Mantle\Testing\Concerns\Refresh_Database;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Timber\ImageHelper;
+use Timber\Integration\WpmlIntegration;
 use Timber\Tests\Image\ImageTest;
 use Timber\Tests\MenuTest;
 use Timber\Tests\TimberIntegrationTestCase;
@@ -47,8 +49,40 @@ class WPMLTest extends TimberIntegrationTestCase
         $this->assertEquals('http://example.org/wp-content/uploads/' . \date('Y/m') . '/arch.jpg', $url);
     }
 
+    #[DataProvider('languageSegmentData')]
+    public function testLanguageCodeIsOnlyRemovedAsWholePathSegment($input, $expected)
+    {
+        $this->assertSame('en', ICL_LANGUAGE_CODE, 'The cases in languageSegmentData() assume the language code mocked in tests/bootstrap.php.');
+        $this->assertSame($expected, (new WpmlIntegration())->file_system_to_url($input));
+    }
+
+    public static function languageSegmentData()
+    {
+        return [
+            'home URL ending in the language' => ['http://example.org/en', 'http://example.org'],
+            'language directory' => ['http://example.org/en/wp-content/uploads/arch.jpg', 'http://example.org/wp-content/uploads/arch.jpg'],
+            'path starting with the language' => ['/en/wp-content/uploads/arch.jpg', '/wp-content/uploads/arch.jpg'],
+            'directory starting with the language' => ['/wp-content/themes/entries/arch.jpg', '/wp-content/themes/entries/arch.jpg'],
+            'file name starting with the language' => ['/wp-content/uploads/entry.jpg', '/wp-content/uploads/entry.jpg'],
+            'home URL ending in the language and a slash' => ['http://example.org/en/', 'http://example.org/'],
+            'language followed by a query string' => ['http://example.org/en?foo=bar', 'http://example.org?foo=bar'],
+            'language followed by a fragment' => ['http://example.org/en#top', 'http://example.org#top'],
+            'every segment named like the language' => ['http://example.org/en/wp-content/languages/en/arch.json', 'http://example.org/wp-content/languages/arch.json'],
+            'subdomain named like the language' => ['http://en.example.org/wp-content/uploads/arch.jpg', 'http://en.example.org/wp-content/uploads/arch.jpg'],
+            'host named like the language' => ['http://en/wp-content/uploads/arch.jpg', 'http://en/wp-content/uploads/arch.jpg'],
+        ];
+    }
+
+    public function testURLToFileSystemKeepsPathSegmentsStartingWithLanguage()
+    {
+        $path = URLHelper::url_to_file_system('http://example.org/en/wp-content/uploads/entries/arch.jpg');
+        $this->assertSame(ABSPATH . 'wp-content/uploads/entries/arch.jpg', $path);
+    }
+
     public function testWPMLurlRemote()
     {
+        $this->fake_external_files();
+
         // this test replicates the url issue caused by the WPML language identifier in the url
         // However, WPML can't be installed with composer so this test mocks the WPML plugin
 

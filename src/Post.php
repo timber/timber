@@ -874,10 +874,7 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
             '2.0.0'
         );
 
-        if ($field_name === null) {
-            // On the off-chance the field is actually named meta.
-            $field_name = 'meta';
-        }
+        $field_name ??= 'meta';
 
         return $this->meta($field_name);
     }
@@ -1353,20 +1350,40 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
      * ```
      *
      * @param int $page Optional. The page to show if the content of the post is split into multiple
-     *                  pages. Read more about this in the [Pagination Guide](https://timber.github.io/docs/v2/guides/pagination/#paged-content-within-a-post). Default `0`.
+     *                  pages. Read more about this in the [Pagination Guide](https://timber.github.io/docs/v2/guides/pagination/#paged-content-within-a-post).
+     *                  A page that doesn’t exist (negative or after the last page) returns the full content. Default `0`.
      * @param int $len Optional. The number of words to show. Default `-1` (show all).
      * @param bool $remove_blocks Optional. Whether to remove blocks. Defaults to false. True when called from the $post->excerpt() method.
      * @return string The content of the post.
      */
     public function content($page = 0, $len = -1, $remove_blocks = false)
     {
+        $page = (int) $page;
+
         if ($rd = $this->get_revised_data_from_method('content', [$page, $len])) {
             return $rd;
         }
         if ($form = $this->maybe_show_password_form()) {
             return $form;
         }
-        if ($len == -1 && $page == 0 && $this->___content) {
+
+        /**
+         * Filters whether the content produced by block editor blocks should be removed or not from the content.
+         *
+         * If truthy then block whose content does not belong in the excerpt, will be removed.
+         * This removal is done using WordPress Core `excerpt_remove_blocks` function.
+         *
+         * @since 2.1.1
+         *
+         * @param bool $remove_blocks Whether blocks whose content should not be part of the excerpt should be removed
+         *                            or not from the excerpt.
+         *
+         * @see   excerpt_remove_blocks() The WordPress Core function that will handle the block removal from the excerpt.
+         */
+        $remove_blocks = (bool) \apply_filters('timber/post/content/remove_blocks', $remove_blocks);
+        $cacheable = $len == -1 && $page == 0 && !$remove_blocks;
+
+        if ($cacheable && $this->___content) {
             return $this->___content;
         }
 
@@ -1396,27 +1413,8 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
             }
 
             $pages = \explode('<!--nextpage-->', $content);
-            $page--;
-
-            if (\count($pages) > $page) {
-                $content = $pages[$page];
-            }
+            $content = $pages[$page - 1] ?? $content;
         }
-
-        /**
-         * Filters whether the content produced by block editor blocks should be removed or not from the content.
-         *
-         * If truthy then block whose content does not belong in the excerpt, will be removed.
-         * This removal is done using WordPress Core `excerpt_remove_blocks` function.
-         *
-         * @since 2.1.1
-         *
-         * @param bool $remove_blocks Whether blocks whose content should not be part of the excerpt should be removed
-         *                            or not from the excerpt.
-         *
-         * @see   excerpt_remove_blocks() The WordPress Core function that will handle the block removal from the excerpt.
-         */
-        $remove_blocks = (bool) \apply_filters('timber/post/content/remove_blocks', $remove_blocks);
 
         if ($remove_blocks) {
             $content = \excerpt_remove_blocks($content);
@@ -1425,7 +1423,7 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
         $content = $this->content_handle_no_teaser_block($content);
         $content = \apply_filters('the_content', ($content));
 
-        if ($len == -1 && $page == 0 && !$remove_blocks) {
+        if ($cacheable) {
             $this->___content = $content;
         }
 
@@ -1545,9 +1543,9 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
          * @param string      $date        The formatted date.
          * @param string      $date_format PHP date format. Defaults to 'date_format' option if not
          *                                 specified.
-         * @param int|WP_Post $id          The post object or ID.
+         * @param WP_Post     $post        The post object.
          */
-        $date = \apply_filters('get_the_date', $date, $date_format, $this->ID);
+        $date = \apply_filters('get_the_date', $date, $date_format ?? '', $this->wp_object);
 
         return $date;
     }
@@ -1587,19 +1585,14 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
         /**
          * Filters the date a post was last modified.
          *
-         * This filter expects a `WP_Post` object as the last parameter. We only have a
-         * `Timber\Post` object available, that wouldn’t match the expected argument. That’s why we
-         * need to get the post object with get_post(). This is fairly inexpensive, because the post
-         * will already be in the cache.
-         *
          * @see get_the_modified_date()
          *
-         * @param string|bool  $date        The formatted date or false if no post is found.
-         * @param string       $date_format PHP date format. Defaults to value specified in
-         *                                  'date_format' option.
-         * @param WP_Post|null $post        WP_Post object or null if no post is found.
+         * @param string  $date        The formatted date.
+         * @param string  $date_format PHP date format. Defaults to value specified in
+         *                             'date_format' option.
+         * @param WP_Post $post        The post object.
          */
-        $date = \apply_filters('get_the_modified_date', $date, $date_format, \get_post($this->ID));
+        $date = \apply_filters('get_the_modified_date', $date, $date_format ?? '', $this->wp_object);
 
         return $date;
     }
@@ -1645,9 +1638,9 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
          * @param string      $time_format Format to use for retrieving the time the post was
          *                                 written. Accepts 'G', 'U', or php date format value
          *                                 specified in `time_format` option. Default empty.
-         * @param int|WP_Post $id          WP_Post object or ID.
+         * @param WP_Post     $post        Post object.
          */
-        $time = \apply_filters('get_the_time', $time, $time_format, $this->ID);
+        $time = \apply_filters('get_the_time', $time, $time_format ?? '', $this->wp_object);
 
         return $time;
     }
@@ -1687,20 +1680,15 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
         /**
          * Filters the localized time a post was last modified.
          *
-         * This filter expects a `WP_Post` object as the last parameter. We only have a
-         * `Timber\Post` object available, that wouldn’t match the expected argument. That’s why we
-         * need to get the post object with get_post(). This is fairly inexpensive, because the post
-         * will already be in the cache.
-         *
          * @see get_the_modified_time()
          *
-         * @param string|bool  $time        The formatted time or false if no post is found.
-         * @param string       $time_format Format to use for retrieving the time the post was
-         *                                  written. Accepts 'G', 'U', or php date format. Defaults
-         *                                  to value specified in 'time_format' option.
-         * @param WP_Post|null $post        WP_Post object or null if no post is found.
+         * @param string  $time        The formatted time.
+         * @param string  $time_format Format to use for retrieving the time the post was
+         *                             written. Accepts 'G', 'U', or php date format. Defaults
+         *                             to value specified in 'time_format' option.
+         * @param WP_Post $post        The post object.
          */
-        $time = \apply_filters('get_the_modified_time', $time, $time_format, \get_post($this->ID));
+        $time = \apply_filters('get_the_modified_time', $time, $time_format ?? '', $this->wp_object);
 
         return $time;
     }
@@ -1826,8 +1814,9 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
      *     <a href="{{ post.next.link }}">{{ post.next.title }}</a>
      * {% endif %}
      * ```
-     * @param bool|string $in_same_term Whether the post should be in a same taxonomy term. Default
-     *                                  `false`.
+     * @param bool|string $in_same_term Whether the post should be in a same taxonomy term. `true`
+     *                                  uses the `category` taxonomy, a string names the taxonomy.
+     *                                  Default `false`.
      *
      * @return mixed
      */
@@ -1835,14 +1824,10 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
     {
         if (!isset($this->_next) || !isset($this->_next[$in_same_term])) {
             global $post;
-            $this->_next = [];
             $old_global = $post;
             $post = $this;
-            if (\is_string($in_same_term) && \strlen($in_same_term)) {
-                $adjacent = \get_adjacent_post(true, '', false, $in_same_term);
-            } else {
-                $adjacent = \get_adjacent_post(false, '', false);
-            }
+            $taxonomy = \is_string($in_same_term) && \strlen($in_same_term) ? $in_same_term : 'category';
+            $adjacent = \get_adjacent_post((bool) $in_same_term, '', false, $taxonomy);
 
             if ($adjacent) {
                 $this->_next[$in_same_term] = $this->factory()->from($adjacent);
@@ -1995,8 +1980,9 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
      *     <a href="{{ post.prev.link }}">{{ post.prev.title }}</a>
      * {% endif %}
      * ```
-     * @param bool|string $in_same_term Whether the post should be in a same taxonomy term. Default
-     *                                  `false`.
+     * @param bool|string $in_same_term Whether the post should be in a same taxonomy term. `true`
+     *                                  uses the `category` taxonomy, a string names the taxonomy.
+     *                                  Default `false`.
      * @return mixed
      */
     public function prev($in_same_term = false)
@@ -2007,8 +1993,8 @@ class Post extends CoreEntity implements DatedInterface, Setupable, Stringable
         global $post;
         $old_global = $post;
         $post = $this;
-        $within_taxonomy = $in_same_term ?: 'category';
-        $adjacent = \get_adjacent_post(($in_same_term), '', true, $within_taxonomy);
+        $taxonomy = \is_string($in_same_term) && \strlen($in_same_term) ? $in_same_term : 'category';
+        $adjacent = \get_adjacent_post((bool) $in_same_term, '', true, $taxonomy);
         $prev_in_taxonomy = false;
         if ($adjacent) {
             $prev_in_taxonomy = $this->factory()

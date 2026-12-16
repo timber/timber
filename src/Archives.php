@@ -69,8 +69,6 @@ class Archives extends Core
      * @param array  $args {
      *      Optional. Array of arguments.
      *
-     *      @type bool   $show_year => false
-     *      @type string
      *      @type string $type => 'monthly-nested'
      *      @type int    $limit => -1
      *      @type bool   $show_post_count => false
@@ -244,9 +242,7 @@ class Archives extends Core
             'nested' => false,
         ];
 
-        if ($args === null) {
-            $args = $this->args;
-        }
+        $args ??= $this->args;
 
         $args = \wp_parse_args($args, $defaults);
         $post_type = $args['post_type'];
