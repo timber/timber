@@ -1013,16 +1013,18 @@ class ImageHelper
                 if (self::is_same_file($source_path, $destination_path)) {
                     return $new_url;
                 }
-                // Force operation - warning: will regenerate the image on every pageload, use for testing purposes only!
-                \unlink($destination_path);
             } else {
                 // return existing file (caching)
                 return $new_url;
             }
         }
         // otherwise generate result file
+        $temporary_path = null;
         try {
-            if ($op->run($source_path, $destination_path)) {
+            $extension = \pathinfo($destination_path, PATHINFO_EXTENSION);
+            $temporary_path = \dirname($destination_path) . '/.tmp-' . \bin2hex(\random_bytes(16))
+                . ($extension !== '' ? '.' . $extension : '');
+            if ($op->run($source_path, $temporary_path) && \rename($temporary_path, $destination_path)) {
                 if ($op::class === Operation\Resize::class && $external) {
                     $new_url = \strtolower((string) $new_url);
                 }
@@ -1038,6 +1040,10 @@ class ImageHelper
                 $source_path,
                 $e->getMessage()
             ));
+        } finally {
+            if ($temporary_path !== null && \file_exists($temporary_path)) {
+                \unlink($temporary_path);
+            }
         }
         // in case of error, we return source file itself
         return $src;
