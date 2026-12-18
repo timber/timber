@@ -193,6 +193,8 @@ class Resize extends ImageOperation
         }
         $image = \wp_get_image_editor($load_filename);
         if (!\is_wp_error($image)) {
+            // Apply the EXIF orientation, like WordPress does when it creates image sizes.
+            $image->maybe_exif_rotate();
             //should be resized by gif resizer
             if (ImageHelper::is_animated_gif($load_filename)) {
                 //attempt to resize, return if successful proceed if not
