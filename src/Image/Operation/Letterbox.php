@@ -81,6 +81,8 @@ class Letterbox extends ImageOperation
         \imagefill($bg, 0, 0, $bgColor);
         $image = \wp_get_image_editor($load_filename);
         if (!\is_wp_error($image)) {
+            // Apply the EXIF orientation, like WordPress does when it creates image sizes.
+            $image->maybe_exif_rotate();
             $current_size = $image->get_size();
             $quality = $image->get_quality();
             $ow = $current_size['width'];
