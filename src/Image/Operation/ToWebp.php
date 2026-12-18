@@ -66,6 +66,8 @@ class ToWebp extends ImageOperation
             return false;
         }
 
+        $input = self::apply_exif_orientation($input, $load_filename);
+
         if (!\imageistruecolor($input)) {
             \imagepalettetotruecolor($input);
         }

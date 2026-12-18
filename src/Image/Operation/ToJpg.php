@@ -65,7 +65,11 @@ class ToJpg extends ImageOperation
             return false;
         }
 
-        [$width, $height] = \getimagesize($load_filename);
+        $input = self::apply_exif_orientation($input, $load_filename);
+
+        // Read the size from the image, because the EXIF orientation might have swapped it.
+        $width = \imagesx($input);
+        $height = \imagesy($input);
         $output = \imagecreatetruecolor($width, $height);
         $c = self::hexrgb($this->color);
         $color = \imagecolorallocate($output, $c['red'], $c['green'], $c['blue']);
