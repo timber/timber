@@ -98,7 +98,7 @@ class URLHelper
     public static function get_rel_url($url, $force = false)
     {
         $url_info = \parse_url($url);
-        if (isset($url_info['host']) && $url_info['host'] != self::get_host() && !$force) {
+        if (isset($url_info['host']) && !$force && !self::is_local($url)) {
             return $url;
         }
         $link = '';
@@ -152,7 +152,7 @@ class URLHelper
             $host = $url;
         }
 
-        $wp_host = self::get_host();
+        $wp_host = \wp_parse_url('//' . self::get_host(), \PHP_URL_HOST);
 
         return $wp_host && $wp_host === $host;
     }
