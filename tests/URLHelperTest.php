@@ -247,6 +247,25 @@ class URLHelperTest extends TimberIntegrationTestCase
         $this->assertFalse(URLHelper::is_local('http://foo' . $_SERVER['HTTP_HOST'] . '/' . $_SERVER['HTTP_HOST']));
     }
 
+    public function testLocalUrlsWithPortInHttpHost()
+    {
+        $http_host = $_SERVER['HTTP_HOST'];
+        $_SERVER['HTTP_HOST'] = 'example.org:8080';
+
+        try {
+            $local = 'http://example.org:8080/about/';
+            $subdomain = 'http://cdn.example.org:8080/about/';
+
+            $this->assertTrue(URLHelper::is_local($local));
+            $this->assertFalse(URLHelper::is_external('//example.org:8080/about/'));
+            $this->assertTrue(URLHelper::is_external($subdomain));
+            $this->assertSame('/about/', URLHelper::get_rel_url($local));
+            $this->assertSame($subdomain, URLHelper::get_rel_url($subdomain));
+        } finally {
+            $_SERVER['HTTP_HOST'] = $http_host;
+        }
+    }
+
     public function testCurrentURLWithServerPort()
     {
         // Save old values
