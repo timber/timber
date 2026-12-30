@@ -352,6 +352,14 @@ class URLHelperTest extends TimberIntegrationTestCase
         $this->assertFalse(URLHelper::is_external('https://example.org/example.com'));
         $this->assertFalse(URLHelper::is_external('https://example.org/example'));
 
+        // Relative references.
+        $this->assertFalse(URLHelper::is_external(''));
+        $this->assertFalse(URLHelper::is_external('/about/'));
+        $this->assertFalse(URLHelper::is_external('./about/'));
+        $this->assertFalse(URLHelper::is_external('../about/'));
+        $this->assertFalse(URLHelper::is_external('#contact'));
+        $this->assertFalse(URLHelper::is_external('?page=2'));
+
         // Subdomain.
         $this->assertTrue(URLHelper::is_external('//cdn.example.org'));
         $this->assertTrue(URLHelper::is_external('http://cdn.example.org'));
