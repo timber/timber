@@ -465,6 +465,17 @@ class URLHelper
      */
     public static function is_external(string $url): bool
     {
+        if (
+            $url === ''
+            || \str_starts_with($url, '#')
+            || \str_starts_with($url, '?')
+            || (\str_starts_with($url, '/') && !\str_starts_with($url, '//'))
+            || \str_starts_with($url, './')
+            || \str_starts_with($url, '../')
+        ) {
+            return false;
+        }
+
         $has_scheme = \str_starts_with($url, '//') || \wp_parse_url($url, \PHP_URL_SCHEME);
 
         if ($has_scheme) {
