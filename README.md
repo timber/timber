@@ -50,6 +50,10 @@ This is what Timber's `.twig` files look like (from this [Hello World example](h
 
 Once Timber is installed, it gives any WordPress theme the ability to take advantage of the power of Twig and other Timber features.
 
+### More than a templating layer
+
+Timber is more than a drop-in Twig renderer. It gives WordPress themes an object-oriented model for posts, terms, users, menus, images and sites, so theme code can separate data and business logic from presentation in a way that is closer to MVC. That separation makes themes easier to reason about, reuse and test: Twig handles the markup while Timber's PHP APIs provide a consistent, documented interface to WordPress data. Developers have used this structure to build maintainable custom themes and to cover rendered pages with automated browser tests. We won't claim Timber makes WordPress perfectly MVC, but it gives theme developers a much cleaner foundation than the traditional loop-and-template-functions approach.
+
 ## Documentation
 
 * [Timber Documentation](https://timber.github.io/docs/)
